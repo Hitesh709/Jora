@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AgentRuntime, ModelGateway, ToolRegistry, Sandbox, AgentRegistry } from "../src/index.js";
+import { AgentRuntime, ModelGateway, ToolRegistry, Sandbox, AgentRegistry, TaskRegistry, Orchestrator, STATUS } from "../src/index.js";
 
 test("tool registry enforces permissions", async () => {
   const tools = new ToolRegistry();
@@ -100,4 +100,52 @@ test("agent registry versions agents", () => {
   const registry = new AgentRegistry();
   registry.register({id:"coder",version:1,capabilities:["coding"]});
   assert.equal(registry.get("coder").version,1);
+});
+
+test("task registry returns defensive copies and evidence updates", () => {
+  const registry=new TaskRegistry([{id:"a",status:STATUS.READY}]);
+  const external=registry.get("a");
+  external.status=STATUS.DONE;
+  external.evidence.push("fake");
+  assert.equal(registry.get("a").status,STATUS.READY);
+  assert.deepEqual(registry.get("a").evidence,[]);
+  const updated=registry.recordEvidence("a",{kind:"test",passed:true});
+  assert.equal(updated.evidence.length,1);
+  assert.deepEqual(registry.get("a").evidence[0],{kind:"test",passed:true});
+  assert.throws(()=>registry.recordEvidence("a",null),/Evidence is required/);
+});
+
+test("task registry rejects unknown and self dependencies", () => {
+  assert.throws(()=>new TaskRegistry([{id:"a",dependencies:["missing"]}]),/Unknown dependency/);
+  assert.throws(()=>new TaskRegistry([{id:"a",dependencies:["a"]}]),/cannot depend on itself/);
+  assert.throws(()=>new TaskRegistry([{id:"a"},{id:"a"}]),/already exists/);
+});
+
+test("task registry enforces dependency completion before starting", () => {
+  const registry=new TaskRegistry([{id:"base",status:STATUS.READY},{id:"next",status:STATUS.READY,dependencies:["base"]}]);
+  assert.equal(registry.canStart("next"),false);
+  assert.throws(()=>registry.transition("next",STATUS.IN_PROGRESS),/Dependencies are not complete/);
+  registry.transition("base",STATUS.IN_PROGRESS);
+  registry.transition("base",STATUS.IMPLEMENTED);
+  registry.transition("base",STATUS.TESTING);
+  registry.transition("base",STATUS.REVIEW);
+  registry.transition("base",STATUS.APPROVED);
+  registry.transition("base",STATUS.DEPLOYED);
+  registry.transition("base",STATUS.DONE);
+  assert.equal(registry.canStart("next"),true);
+  assert.equal(registry.transition("next",STATUS.IN_PROGRESS).status,STATUS.IN_PROGRESS);
+});
+
+test("orchestrator sorts priority levels safely and validates limits", () => {
+  const registry=new TaskRegistry([
+    {id:"low",priority:"P3",status:STATUS.READY},
+    {id:"high",priority:"P1",status:STATUS.READY},
+    {id:"numeric",priority:0,status:STATUS.READY},
+    {id:"normal",priority:"P2",status:STATUS.READY}
+  ]);
+  const orchestrator=new Orchestrator({registry});
+  assert.deepEqual(orchestrator.readyTasks().map(t=>t.id),["numeric","high","normal","low"]);
+  assert.deepEqual(orchestrator.readyTasks(2).map(t=>t.id),["numeric","high"]);
+  assert.throws(()=>orchestrator.readyTasks(-1),/non-negative integer/);
+  assert.throws(()=>orchestrator.plan("  "),/Objective is required/);
 });
