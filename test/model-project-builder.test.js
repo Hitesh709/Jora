@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {writeWorkspaceFiles,readWorkspaceFile} from "../src/core/workspace-engine.js";
 import {ModelProjectBuilder,AutonomousBuildPipeline} from "../src/index.js";
 
 function makeBuilder(text,writes,calls=[]) {
@@ -178,4 +182,19 @@ test("model project builder rejects traversal and reserved dependency paths befo
     await assert.rejects(()=>builder.build({command:"build app",specification:{}}),/Unsafe generated file path|reserved directory/);
     assert.deepEqual(writes,[],`unexpected partial write for ${unsafePath}`);
   }
+});
+
+
+test("workspace file reads and writes reject symlink escapes",async()=>{
+  const base=await fs.mkdtemp(path.join(os.tmpdir(),"jora-symlink-test-"));
+  const root=path.join(base,"workspace");
+  const outside=path.join(base,"outside");
+  await fs.mkdir(root);
+  await fs.mkdir(outside);
+  await fs.writeFile(path.join(outside,"secret.txt"),"outside data");
+  await fs.symlink(outside,path.join(root,"linked"),"dir");
+  await assert.rejects(()=>writeWorkspaceFiles(root,[{path:"linked/overwrite.txt",content:"escape"}]),/symlink/);
+  await assert.rejects(()=>readWorkspaceFile(root,"linked/secret.txt"),/symlink/);
+  assert.equal(await fs.readFile(path.join(outside,"secret.txt"),"utf8"),"outside data");
+  await fs.rm(base,{recursive:true,force:true});
 });
