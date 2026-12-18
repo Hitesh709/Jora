@@ -105,7 +105,7 @@ test("operator api persists and restores project memory",async()=>{
 
     const second=await fetch(`http://${address.host}:${address.port}/v1/understand`,{
       method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({input:"Aa game ma score add karo",context:{projectId:"mini-car-racing-game"}})
+      body:JSON.stringify({input:"Aa game ma score add karo",messages:[{role:"user",content:"Mara mate mini car racing game banavo"},{role:"assistant",content:"I built a mini car racing game with controls and a track."}]})
     });
     assert.equal(second.status,200);
     const secondBody=await second.json();
