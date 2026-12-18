@@ -39,7 +39,6 @@ export function runtimeConfig(env=process.env){
         healthAttempts:Number(env.JORA_PRODUCTION_HEALTHCHECK_ATTEMPTS||env.JORA_HEALTHCHECK_ATTEMPTS||3),
         healthIntervalMs:Number(env.JORA_PRODUCTION_HEALTHCHECK_INTERVAL_MS||env.JORA_HEALTHCHECK_INTERVAL_MS||2000)
       },
-      railway:{webhookUrl:env.JORA_RAILWAY_DEPLOYMENT_WEBHOOK_URL},
       vercel:{webhookUrl:env.JORA_VERCEL_DEPLOYMENT_WEBHOOK_URL}
     },
     operationalHealth:{enabled:env.JORA_OPERATIONAL_HEALTH_ENABLED==="true",intervalMs:Number(env.JORA_OPERATIONAL_HEALTH_INTERVAL_MS||30000),thresholds:{failureRate:Number(env.JORA_ALERT_FAILURE_RATE||0.5),queueDepth:Number(env.JORA_ALERT_QUEUE_DEPTH||100),staleWorkerMs:Number(env.JORA_ALERT_STALE_WORKER_MS||120000),latencyMs:Number(env.JORA_ALERT_LATENCY_MS||120000)}},
