@@ -160,3 +160,22 @@ test("runtime verifier checks the generated application's HTTP response",async()
     globalThis.fetch=originalFetch;
   }
 });
+
+test("model project builder rejects duplicate paths before writing any file",async()=>{
+  const writes=[];
+  const builder=makeBuilder(JSON.stringify({files:[
+    {path:"src/App.js",content:"first"},
+    {path:"src/app.js",content:"duplicate on case-insensitive filesystems"}
+  ]}),writes);
+  await assert.rejects(()=>builder.build({command:"build app",specification:{}}),/Duplicate generated file path/);
+  assert.deepEqual(writes,[]);
+});
+
+test("model project builder rejects traversal and reserved dependency paths before writing",async()=>{
+  for(const unsafePath of ["../outside.js","src/../../outside.js","node_modules/pkg/index.js","/etc/passwd","C:/Windows/file.js"]){
+    const writes=[];
+    const builder=makeBuilder(JSON.stringify({files:[{path:unsafePath,content:"bad"}]}),writes);
+    await assert.rejects(()=>builder.build({command:"build app",specification:{}}),/Unsafe generated file path|reserved directory/);
+    assert.deepEqual(writes,[],`unexpected partial write for ${unsafePath}`);
+  }
+});
