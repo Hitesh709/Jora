@@ -18,7 +18,7 @@ test("tool registry rejects invalid required fields and types before invoking ha
     permissions:["write"],
     handler:async()=>{invoked=true;return "written";}
   });
-  await assert.rejects(()=>tools.execute("write",{path:""},["write"]),/too short/);
+  await assert.rejects(()=>tools.execute("write",{path:"",content:"ok"},["write"]),/too short/);
   await assert.rejects(()=>tools.execute("write",{path:"file",content:12},["write"]),/must be string/);
   await assert.rejects(()=>tools.execute("write",{path:"file",content:"ok",extra:true},["write"]),/not allowed/);
   assert.equal(invoked,false);
