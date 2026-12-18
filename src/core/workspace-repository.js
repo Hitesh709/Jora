@@ -18,9 +18,10 @@ export class WorkspaceRepository {
     const raw=String(relativePath??"");
     const normalized=raw.replaceAll("\\\\","/");
     if(!normalized||normalized.startsWith("/")||/^[a-z]:/i.test(normalized)||normalized.includes("\\0")) throw new Error("relative file path is required");
+    const realRoot=await fs.realpath(this.root);
+    if(normalized===".") return realRoot;
     const segments=normalized.split("/");
     if(segments.some(segment=>!segment||segment==="."||segment==="..")) throw new Error("path escapes workspace");
-    const realRoot=await fs.realpath(this.root);
     const target=path.resolve(realRoot,...segments);
     const rel=path.relative(realRoot,target);
     if(!rel||rel===".."||rel.startsWith(".."+path.sep)||path.isAbsolute(rel)) throw new Error("path escapes workspace");
