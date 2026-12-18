@@ -146,3 +146,20 @@ test("customer policy validates mission identifiers and objective types",()=>{
   assert.equal(gate.evaluate({tenantId:"t",projectId:"p",objective:"  "}).status,"INVALID_MISSION");
   assert.equal(gate.evaluate({tenantId:"t",projectId:"p",objective:" build ",risk:" HIGH ",approved:true}).allowed,true);
 });
+
+
+test("customer mission converts initial RUNNING transition errors into a failure result",async()=>{
+  const transitions=[];
+  const orchestrator=new CustomerMissionOrchestrator({
+    missionManager:{transition:(id,status,evidence={})=>{
+      transitions.push({status,evidence});
+      if(status==="RUNNING") throw new Error("mission state store unavailable");
+      return {id,status,evidence};
+    }},
+    executionPlatform:{control:async()=>({ready:true})}
+  });
+  const result=await orchestrator.execute({id:"transition-error",tenantId:"t",projectId:"p",objective:"build"});
+  assert.equal(result.status,"FAILED");
+  assert.equal(result.evidence.error,"mission state store unavailable");
+  assert.deepEqual(transitions.map(x=>x.status),["RUNNING","FAILED"]);
+});
