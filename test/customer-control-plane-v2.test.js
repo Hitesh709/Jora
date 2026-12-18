@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {CustomerTenantRegistry,ProjectRegistry,CustomerMissionManager,QuotaGuard,UsageMeter,CustomerExecutionRouter,CustomerControlPlaneV2} from "../src/core/customer-control-plane-v2.js";
+import {CustomerTenantRegistry,ProjectRegistry,CustomerMissionManager,QuotaGuard,UsageMeter,CustomerExecutionRouter,CustomerControlPlaneV2,CustomerWorkspaceRegistry,CustomerVersionRegistry} from "../src/core/customer-control-plane-v2.js";
 
 test("v2.81 tenant lifecycle creates and suspends tenants",async()=>{
   const tenants=new CustomerTenantRegistry();
@@ -65,6 +65,7 @@ test("durable usage recording rolls back in-memory event when persistence fails"
 test("tenant create and suspend roll back memory when durable writes fail",async()=>{
   let fail=false;
   const tenants=new CustomerTenantRegistry({store:{write:async()=>{if(fail)throw new Error("store unavailable");}}});
+  fail=true;
   await assert.rejects(()=>tenants.create({name:"Acme"}),/store unavailable/);
   assert.equal(tenants.list().length,0);
   fail=true;
@@ -78,6 +79,7 @@ test("durable project creation and repository attachment roll back on persistenc
   const projects=new ProjectRegistry({store:{write:async()=>{if(fail)throw new Error("store unavailable");}}});
   await assert.rejects(()=>projects.createDurable({tenantId:"t1",name:"app"}),/store unavailable/);
   assert.equal(projects.list().length,0);
+  fail=false;
   const project=projects.create({tenantId:"t1",name:"app"});
   fail=true;
   await assert.rejects(()=>projects.attachRepository(project.id,{owner:"o",name:"r"}),/store unavailable/);
