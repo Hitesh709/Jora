@@ -95,11 +95,34 @@ export class ModelProjectBuilder {
     const parsed=parseProjectResponse(response.text);
 
     if(!Array.isArray(parsed.files)||parsed.files.length===0) throw new Error("Model returned no project files");
-    const written=[];
-    const progress=typeof progressCallback==="function" ? progressCallback : ()=>{};
-    progress({phase:"CODING",status:"RUNNING",message:`Generating ${parsed.files.length} project files`});
+
+    // Validate and normalize the complete model output before writing anything.
+    // This prevents duplicate/case-colliding paths and traversal attempts from
+    // partially corrupting a candidate workspace.
+    const reservedDirectories=new Set([".git","node_modules"]);
+    const normalizedFiles=[];
+    const seenPaths=new Set();
     for(const file of parsed.files){
       if(!file?.path||typeof file.content!=="string") throw new Error("Invalid generated file");
+      const rawPath=String(file.path).trim().replace(/\\\\/g,"/");
+      if(!rawPath||rawPath.startsWith("/")||/^[a-zA-Z]:/.test(rawPath)||
+        rawPath.split("/").some(segment=>!segment||segment==="."||segment==="..")){
+        throw new Error("Unsafe generated file path: "+rawPath);
+      }
+      if(rawPath.split("/").some(segment=>reservedDirectories.has(segment.toLowerCase()))){
+        throw new Error("Generated file path targets a reserved directory: "+rawPath);
+      }
+      const normalizedPath=rawPath;
+      const collisionKey=normalizedPath.normalize("NFC").toLocaleLowerCase("en-US");
+      if(seenPaths.has(collisionKey)) throw new Error("Duplicate generated file path: "+normalizedPath);
+      seenPaths.add(collisionKey);
+      normalizedFiles.push({path:normalizedPath,content:file.content});
+    }
+
+    const written=[];
+    const progress=typeof progressCallback==="function" ? progressCallback : ()=>{};
+    progress({phase:"CODING",status:"RUNNING",message:`Generating ${normalizedFiles.length} project files`});
+    for(const file of normalizedFiles){
       written.push(await repository.write(file.path,file.content));
       progress({phase:"CODING",status:"FILE_WRITTEN",message:`Wrote ${file.path}`,file:{path:file.path,bytes:Buffer.byteLength(file.content,"utf8"),truncated:file.content.length>20000}});
     }
