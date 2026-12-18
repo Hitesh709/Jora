@@ -43,8 +43,7 @@ test("model gateway routes to registered provider", async () => {
 
 test("model gateway prevents silent provider replacement and validates responses", async () => {
   const gateway=new ModelGateway({defaultModel:"mock"});
-  const provider={complete:async()=>({content:"first"})};
-  gateway.register("mock",provider);
+  gateway.register("mock",{complete:async()=>({content:"first"})});
   assert.throws(()=>gateway.register("mock",{complete:async()=>({content:"replacement"})}),/already registered/);
   gateway.register("mock",{complete:async()=>({content:"replacement"})},{replace:true});
   assert.equal((await gateway.complete({messages:[]})).content,"replacement");
@@ -72,6 +71,17 @@ test("agent runtime can execute a tool then finish", async () => {
 test("sandbox enforces execution timeout", async () => {
   const sandbox = new Sandbox({executor:async()=>new Promise(r=>setTimeout(()=>r("late"),100)),limits:{timeoutMs:10}});
   await assert.rejects(() => sandbox.run("slow"), /Sandbox timeout/);
+});
+
+test("sandbox validates limits, caps output and rejects unserializable results", async () => {
+  assert.throws(()=>new Sandbox({executor:async()=>{},limits:{timeoutMs:0}}),/timeoutMs/);
+  assert.throws(()=>new Sandbox({executor:async()=>{},limits:{maxOutputBytes:0}}),/maxOutputBytes/);
+  const large=new Sandbox({executor:async()=>({data:"x".repeat(100)}),limits:{maxOutputBytes:20}});
+  await assert.rejects(()=>large.run("inspect"),/output limit/);
+  const circular={};circular.self=circular;
+  const invalid=new Sandbox({executor:async()=>circular});
+  await assert.rejects(()=>invalid.run("inspect"),/not serializable/);
+  await assert.rejects(()=>invalid.run("inspect",{timeoutMs:0}),/positive finite/);
 });
 
 test("agent registry versions agents", () => {
