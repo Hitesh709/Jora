@@ -46,9 +46,12 @@ export class WorkspaceRepository {
       if(!init.ok) throw new Error(init.stderr||"git init failed");
       await this.git.runner.run("git",["config","user.name","Jora"],{cwd:this.root});
       await this.git.runner.run("git",["config","user.email","jora@local.invalid"],{cwd:this.root});
-      const status=await this.git.status();
-      if(!status) {
-        await this.git.runner.run("git",["commit","--allow-empty","-m","Initialize Jora workspace"],{cwd:this.root});
+      // A clean status in a new repository does not mean HEAD exists yet.
+      // Create an initial commit so branch/currentCommit and candidate creation work.
+      const head=await this.git.runner.run("git",["rev-parse","--verify","HEAD"],{cwd:this.root});
+      if(!head.ok) {
+        const initCommit=await this.git.runner.run("git",["commit","--allow-empty","-m","Initialize Jora workspace"],{cwd:this.root});
+        if(!initCommit.ok) throw new Error(initCommit.stderr||"initial workspace commit failed");
       }
     }
     this.baseBranch=await this.git.branch();
