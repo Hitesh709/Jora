@@ -271,3 +271,29 @@ test("operator api protects dashboard and enforces rate limit",async()=>{
     assert.equal(second.status,429);
   } finally { await api.stop(); }
 });
+
+
+test("operator architecture planning uses the autonomous architect core when wired",async()=>{
+  let received=null;
+  const api=new OperatorApi({
+    runtime:{execute:async()=>({status:"COMPLETED"})},
+    executionStore:store(),
+    autonomousArchitectCore:{
+      async plan(input){received=input;return {status:"PLANNED",contract:{id:"arch-1"},taskDAG:[{id:"task-1"}]};}
+    },
+    port:0
+  });
+  const address=await api.start();
+  try {
+    const response=await fetch(`http://${address.host}:${address.port}/v1/architecture/plan`,{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({objective:"Build a multilingual mini racing game",context:{projectId:"racing-game"}})
+    });
+    assert.equal(response.status,200);
+    const body=await response.json();
+    assert.equal(body.status,"PLANNED");
+    assert.equal(body.taskDAG[0].id,"task-1");
+    assert.equal(received.objective,"Build a multilingual mini racing game");
+    assert.equal(received.context.projectId,"racing-game");
+  } finally { await api.stop(); }
+});
