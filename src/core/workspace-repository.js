@@ -14,10 +14,26 @@ export class WorkspaceRepository {
     this.candidateBase=null;
     this.baseBranch=null;
   }
-  safePath(relativePath) {
-    if (!relativePath || path.isAbsolute(relativePath)) throw new Error("relative file path is required");
-    const target=path.resolve(this.root,relativePath);
-    if (target!==this.root && !target.startsWith(this.root+path.sep)) throw new Error("path escapes workspace");
+  async safePath(relativePath,{allowMissing=true}={}) {
+    const raw=String(relativePath??"");
+    const normalized=raw.replaceAll("\\\\","/");
+    if(!normalized||normalized.startsWith("/")||/^[a-z]:/i.test(normalized)||normalized.includes("\\0")) throw new Error("relative file path is required");
+    const segments=normalized.split("/");
+    if(segments.some(segment=>!segment||segment==="."||segment==="..")) throw new Error("path escapes workspace");
+    const realRoot=await fs.realpath(this.root);
+    const target=path.resolve(realRoot,...segments);
+    const rel=path.relative(realRoot,target);
+    if(!rel||rel===".."||rel.startsWith(".."+path.sep)||path.isAbsolute(rel)) throw new Error("path escapes workspace");
+    let current=realRoot;
+    for(const segment of segments){
+      current=path.join(current,segment);
+      try{
+        if((await fs.lstat(current)).isSymbolicLink()) throw new Error("workspace symlink paths are not allowed");
+      }catch(error){
+        if(error.code==="ENOENT") continue;
+        throw error;
+      }
+    }
     return target;
   }
   async ensureReady() {
@@ -70,7 +86,7 @@ export class WorkspaceRepository {
 
   async write(relativePath,content) {
     await this.ensureReady();
-    const target=this.safePath(relativePath);
+    const target=await this.safePath(relativePath);
     await fs.mkdir(path.dirname(target),{recursive:true});
     const temp=target+".jora-tmp";
     await fs.writeFile(temp,content,"utf8");
@@ -79,11 +95,11 @@ export class WorkspaceRepository {
   }
   async read(relativePath) {
     await this.ensureReady();
-    return fs.readFile(this.safePath(relativePath),"utf8");
+    return fs.readFile(await this.safePath(relativePath,{allowMissing:false}),"utf8");
   }
   async list(relativeDir=".") {
     await this.ensureReady();
-    const root=this.safePath(relativeDir);
+    const root=await this.safePath(relativeDir);
     const result=[];
     const walk=async dir=>{
       for(const entry of await fs.readdir(dir,{withFileTypes:true})) {
