@@ -25,11 +25,19 @@ export class TaskRegistry {
   constructor(tasks = []) {
     this.tasks = new Map();
     for (const task of tasks) this.add(task);
+    for (const task of this.tasks.values()) {
+      for (const dependency of task.dependencies) {
+        if (!this.tasks.has(dependency)) throw new Error(`Unknown dependency ${dependency} for task ${task.id}`);
+        if (dependency === task.id) throw new Error(`Task cannot depend on itself: ${task.id}`);
+      }
+    }
   }
 
   add(task) {
-    if (!task?.id) throw new Error("Task id is required");
+    if (!task?.id || typeof task.id !== "string" || !task.id.trim()) throw new Error("Task id is required");
     if (this.tasks.has(task.id)) throw new Error(`Task already exists: ${task.id}`);
+    if (!Array.isArray(task.dependencies ?? [])) throw new Error("Task dependencies must be an array");
+    if (!Array.isArray(task.evidence ?? [])) throw new Error("Task evidence must be an array");
     this.tasks.set(task.id, {
       id: task.id, phase: task.phase ?? "01", title: task.title ?? "",
       priority: task.priority ?? "P2", dependencies: [...(task.dependencies ?? [])],
@@ -38,7 +46,7 @@ export class TaskRegistry {
     return this.get(task.id);
   }
 
-  get(id) { return this.tasks.get(id); }
+  get(id) { const task = this.tasks.get(id); return task ? structuredClone(task) : null; }
   all() { return [...this.tasks.values()].map(t => structuredClone(t)); }
 
   canStart(id) {
@@ -64,8 +72,9 @@ export class TaskRegistry {
   recordEvidence(id, evidence) {
     const task = this.tasks.get(id);
     if (!task) throw new Error(`Unknown task: ${id}`);
-    if (!evidence) throw new Error("Evidence is required");
-    task.evidence.push(evidence);
+    if (evidence === undefined || evidence === null || evidence === "") throw new Error("Evidence is required");
+    task.evidence.push(structuredClone(evidence));
+    return this.get(id);
   }
 
   summary() {
