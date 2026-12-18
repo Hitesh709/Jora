@@ -37,6 +37,11 @@ export class UsageMeter {
     const event={id:"usage_"+randomUUID(),tenantId,projectId,metric,quantity:Number(quantity)||0,unit,metadata,at:new Date().toISOString()};
     this.events.push(event); this.persist(); return event;
   }
+  async recordDurable(input={}) {
+    const event={id:"usage_"+randomUUID(),tenantId:input.tenantId,projectId:input.projectId,metric:input.metric,quantity:Number(input.quantity??1)||0,unit:input.unit||"unit",metadata:input.metadata||{},at:new Date().toISOString()};
+    this.events.push(event);
+    try { await this.persist(); return event; } catch(error) { this.events=this.events.filter(item=>item.id!==event.id); throw error; }
+  }
   summarize({tenantId,projectId}={}) {return this.events.filter(e=>(!tenantId||e.tenantId===tenantId)&&(!projectId||e.projectId===projectId)).reduce((a,e)=>(a[e.metric]=(a[e.metric]||0)+e.quantity,a),{});}
   list({tenantId,limit=100}={}){return this.events.filter(e=>!tenantId||e.tenantId===tenantId).slice(-limit).reverse();}
   async persist(){await storeWrite(this.store,this.events);}
@@ -62,6 +67,12 @@ export class CustomerMissionManager {
     if(!tenantId||!projectId||!objective?.trim()) throw new Error("tenantId, projectId and objective are required");
     const mission={id:"mission_"+randomUUID(),tenantId,projectId,objective:objective.trim(),constraints,status:"QUEUED",createdAt:new Date().toISOString()};
     this.missions.set(mission.id,mission); this.persist(); return mission;
+  }
+  async createDurable(input={}) {
+    if(!input.tenantId||!input.projectId||!input.objective?.trim()) throw new Error("tenantId, projectId and objective are required");
+    const mission={id:"mission_"+randomUUID(),tenantId:input.tenantId,projectId:input.projectId,objective:input.objective.trim(),constraints:input.constraints||{},status:"QUEUED",createdAt:new Date().toISOString()};
+    this.missions.set(mission.id,mission);
+    try { await this.persist(); return mission; } catch(error) { this.missions.delete(mission.id); throw error; }
   }
   async transition(id,status,result=null){const mission=this.missions.get(id);if(!mission)return null;const previous={...mission};mission.status=status;mission.result=result;mission.updatedAt=new Date().toISOString();try{await this.persist();return mission;}catch(error){Object.assign(mission,previous);throw error;}}
   get(id){return this.missions.get(id)||null;}
@@ -118,8 +129,8 @@ export class CustomerExecutionRouter {
     const quota=this.quotaGuard.evaluate({tenantId,tenant,metric,current,requested:1}); if(!quota.allowed)return {accepted:false,status:"QUOTA_EXCEEDED",quota};
     const resolvedWorkspacePath=workspacePath||project.workspace||"./.jora/customer-workspaces/"+tenantId+"/"+projectId;
     const workspace=this.workspaceRegistry?await this.workspaceRegistry.ensure({tenantId,projectId,path:resolvedWorkspacePath,environment:project.environment,repository:project.repository}):null;
-    const mission=this.missionManager.create({tenantId,projectId,objective,constraints});
-    const usage=this.meter.record({tenantId,projectId,metric,quantity:1,metadata:{missionId:mission.id}});
+    const mission=await (this.missionManager.createDurable?this.missionManager.createDurable({tenantId,projectId,objective,constraints}):this.missionManager.create({tenantId,projectId,objective,constraints}));
+    const usage=await (this.meter.recordDurable?this.meter.recordDurable({tenantId,projectId,metric,quantity:1,metadata:{missionId:mission.id}}):this.meter.record({tenantId,projectId,metric,quantity:1,metadata:{missionId:mission.id}}));
     const unitPrice=this.billing?.unitPriceFor?.({tenant,metric})??0;
     const billingEvent=this.billing?.record
       ? await this.billing.record({tenantId,metric,quantity:1,unitPrice,metadata:{missionId:mission.id,projectId}})
