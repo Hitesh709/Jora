@@ -167,11 +167,12 @@ export class CustomerPolicyGate {
 export class CustomerArtifactLineage {
   constructor({store=null}={}){this.store=store;this.records=[];}
   async load(){this.records=await this.store?.read?.([])||[];return this.records;}
-  async persist(){if(this.store?.write) await this.store.write(this.records); else if(this.store?.save) await this.store.save(this.records);}
+  async persist(records=this.records){if(this.store?.write) await this.store.write(records); else if(this.store?.save) await this.store.save(records);}
   async record({tenantId,projectId,missionId,artifact,result=null}={}) {
     const record={id:"customer_artifact_"+randomUUID(),tenantId,projectId,missionId,artifact,result,at:new Date().toISOString()};
-    this.records.push(record);
-    await this.persist();
+    const nextRecords=[...this.records,record];
+    await this.persist(nextRecords);
+    this.records=nextRecords;
     return record;
   }
   list({tenantId,projectId}={}) { return this.records.filter(x=>(!tenantId||x.tenantId===tenantId)&&(!projectId||x.projectId===projectId)); }
