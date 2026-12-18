@@ -170,27 +170,34 @@ export class WorkspaceRepository {
     if(!branch) throw new Error("candidate branch is required");
     let remote=null;
     if(this.remoteRepository) {
-      remote=await this.remoteRepository.promoteBranch(
-        branch,
-        targetBranch
-      );
+      remote=await this.remoteRepository.promoteBranch(branch,targetBranch);
     }
     const current=await this.git.branch();
     const candidateCommit=await this.git.currentCommit();
-    if(current!==targetBranch) await this.git.checkout(targetBranch);
-    const previous=await this.git.currentCommit();
-    const merge=await this.git.mergeFastForward(branch);
-    if(deleteCandidate) await this.git.deleteBranch(branch);
-    if(current!==targetBranch) await this.git.checkout(current);
-    return {
-      promoted:true,
-      branch,
-      targetBranch,
-      previous,
-      candidateCommit,
-      commit:merge.commit,
-      remote
-    };
+    let previous=null;
+    let merge=null;
+    try {
+      if(current!==targetBranch) await this.git.checkout(targetBranch);
+      previous=await this.git.currentCommit();
+      merge=await this.git.mergeFastForward(branch);
+      if(deleteCandidate) await this.git.deleteBranch(branch);
+      return {
+        promoted:true,
+        branch,
+        targetBranch,
+        previous,
+        candidateCommit,
+        commit:merge.commit,
+        remote
+      };
+    } finally {
+      // A failed checkout/merge/delete must not strand the shared workspace
+      // on the target branch and confuse the next isolated candidate build.
+      if(current!==targetBranch) {
+        const active=await this.git.branch().catch(()=>null);
+        if(active && active!==current) await this.git.checkout(current);
+      }
+    }
   }
   async rollbackTo(ref,options={}) {
     return this.withWorkspaceLock(()=>this._rollbackToUnlocked(ref,options));
