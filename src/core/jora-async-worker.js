@@ -48,7 +48,7 @@ function compactPlanning(planning) {
   };
 }
 
-async function compactResult(result,repository) {
+async function compactResult(result,repository,architectPlan=null) {
   // The builder writes files to the isolated workspace. Do not depend on the
   // shape of the controller/evaluation object to discover them; the workspace
   // itself is the source of truth for the files the user should receive.
@@ -88,6 +88,7 @@ async function compactResult(result,repository) {
     productionReady:candidate?.productionReady??evaluation.passed??null,
     cycles:Array.isArray(result?.results) ? result.results.length : (latest?.cycle??1),
     planning:compactPlanning(result?.planning),
+    autonomousArchitecture:architectPlan ? {architectureId:architectPlan.contract?.id??null,requirements:architectPlan.requirements??[],taskDAG:Array.isArray(architectPlan.taskDAG)?architectPlan.taskDAG:[],securityValidation:architectPlan.securityValidation??null,architectureRegression:architectPlan.architectureRegression??null} : null,
     files
   };
 }
@@ -160,12 +161,22 @@ async function main(request){
   });
   const composed=await createProductionJoraRuntime({config,modelGateway});
   try {
+    let architectPlan=null;
+    if(composed.architectCore?.plan) {
+      progress({phase:"ARCHITECTURE_PLANNING",status:"RUNNING",message:"Jora is creating and validating an autonomous architecture plan."});
+      try {
+        architectPlan=await composed.architectCore.plan({objective:request.command,context:{...(request.context??{}),intentUnderstanding:request.intentUnderstanding??null}});
+        progress({phase:"ARCHITECTURE_PLANNING",status:"COMPLETED",message:"Architecture, security and regression checks completed."});
+      } catch(error) {
+        progress({phase:"ARCHITECTURE_PLANNING",status:"WARNING",message:"Architecture planning could not complete; continuing with the existing build pipeline: "+String(error?.message||error).slice(0,300)});
+      }
+    }
     const result=await composed.runtime.execute({
       command:request.command,
       constraints:request.constraints??{},
-      context:{...(request.context??{}),progress}
+      context:{...(request.context??{}),intentUnderstanding:request.intentUnderstanding??null,architecturePlan:architectPlan,progress}
     });
-    const compact=await compactResult(result,composed.repository);
+    const compact=await compactResult(result,composed.repository,architectPlan);
     if(process.send) {
       await new Promise(resolve=>process.send({ok:true,result:compact},()=>resolve()));
     }
