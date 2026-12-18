@@ -24,7 +24,7 @@ async function safeWorkspaceTarget(root,relativePath,{allowMissing=true}={}){
     try{
       if((await fs.lstat(current)).isSymbolicLink()) throw new Error("workspace symlink paths are not allowed");
     }catch(error){
-      if(error.code==="ENOENT"&&allowMissing) continue;
+      if(error.code==="ENOENT") continue;
       throw error;
     }
   }
