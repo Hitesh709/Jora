@@ -34,7 +34,7 @@ export class CustomerMissionOrchestrator {
       if(this.projectBuilder && this.repositoryFactory && project?.repository) {
         const remote=this.repositoryFactory.repositoryFor(project.repository);
         if(remote) {
-          const workspacePath=project.workspace?.path||context.workspacePath||this.customer?.workspaces?.list?.({tenantId:mission.tenantId,projectId:mission.projectId})?.[0]?.path||"./.jora/customer-workspaces/"+mission.tenantId+"/"+mission.projectId;
+          const workspacePath=project.workspace?.path||context.workspacePath||customer?.workspaces?.list?.({tenantId:mission.tenantId,projectId:mission.projectId})?.[0]?.path||"./.jora/customer-workspaces/"+mission.tenantId+"/"+mission.projectId;
           if(workspacePath) {
             const workspaceModule=await import("./workspace-repository.js");
             const workspace=new workspaceModule.WorkspaceRepository({root:workspacePath,remoteRepository:remote});
@@ -154,8 +154,9 @@ export class CustomerLifecycleEngine {
 
 export class CustomerPolicyGate {
   evaluate({tenantId,projectId,objective,risk="medium",approved=false}={}) {
-    const normalized=String(risk).toLowerCase();
-    if(!tenantId||!projectId||!objective) return {allowed:false,status:"INVALID_MISSION"};
+    if(typeof tenantId!=="string"||!tenantId.trim()||typeof projectId!=="string"||!projectId.trim()||typeof objective!=="string"||!objective.trim()) return {allowed:false,status:"INVALID_MISSION"};
+    if(typeof risk!=="string") return {allowed:false,status:"INVALID_RISK_LEVEL"};
+    const normalized=risk.trim().toLowerCase();
     if(!["low","medium","high"].includes(normalized)) return {allowed:false,status:"INVALID_RISK_LEVEL"};
     if(typeof approved!=="boolean") return {allowed:false,status:"INVALID_APPROVAL_VALUE"};
     if(normalized==="high"&&!approved) return {allowed:false,status:"CUSTOMER_APPROVAL_REQUIRED"};
