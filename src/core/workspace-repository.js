@@ -59,7 +59,9 @@ export class WorkspaceRepository {
   }
   async withWorkspaceLock(operation,{timeoutMs=30000,pollMs=50}={}) {
     await fs.mkdir(this.root,{recursive:true});
-    const lockPath=path.join(this.root,".jora-workspace.lock");
+    const lockDirectory=path.join(this.root,".git");
+    await fs.mkdir(lockDirectory,{recursive:true});
+    const lockPath=path.join(lockDirectory,"jora-workspace.lock");
     const started=Date.now();
     let handle;
     while(!handle){
