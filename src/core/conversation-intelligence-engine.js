@@ -12,6 +12,7 @@ import {IntentUnderstandingEngine} from "./intent-understanding-engine.js";
 import {updateProjectState} from "./project-state-engine.js";
 
 const clean = (value="") => String(value ?? "").replace(/\s+/g, " ").trim();
+const cleanProjectCandidate=(value="")=>clean(value).replace(/\s+(?:with|that has|featuring|including|which includes)\b.*$/i,"").trim();
 const last = (items=[]) => items.length ? items[items.length-1] : null;
 
 function normalizeMessages(messages=[]) {
@@ -50,18 +51,18 @@ function extractProjectFromText(text) {
   const value=clean(text);
   const english=value.match(/\b(?:build|create|make|develop|design)\s+(?:me\s+)?(?:a|an|the)\s+(.+?)(?:[.!?]|$)/i);
   if (english?.[1]) {
-    const candidate=clean(english[1]).replace(/\b(?:please|for me)\b/gi,"").trim();
+    const candidate=cleanProjectCandidate(english[1]).replace(/\b(?:please|for me)\b/gi,"").trim();
     if (/\b(game|app|application|website|web app|software|platform|project|codebase|api|dashboard)\b/i.test(candidate)) return candidate;
   }
 
   const built=value.match(/\b(?:built|created|made|developed|designed)\s+(?:me\s+)?(?:a|an|the)\s+(.+?)(?:[.!?]|$)/i);
-  if (built?.[1]) return clean(built[1]).trim();
+  if (built?.[1]) return cleanProjectCandidate(built[1]);
 
   const romanGujarati=value.match(/(?:mara mate|mare|mane)\s+(.+?)\s+(?:banavo|banavi|banavvu|banavvi|banav|banao)\b/i);
-  if (romanGujarati?.[1]) return clean(romanGujarati[1]);
+  if (romanGujarati?.[1]) return cleanProjectCandidate(romanGujarati[1]);
 
   const generic=value.match(/\b((?:mini|simple|complete|full)?\s*(?:[a-z0-9-]+\s+){0,5}(?:game|app|application|website|web app|software|platform))\b/i);
-  if (generic?.[1]) return clean(generic[1]);
+  if (generic?.[1]) return cleanProjectCandidate(generic[1]);
 
   return null;
 }
