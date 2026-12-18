@@ -53,3 +53,26 @@ test("workspace lock serializes operations across competing build attempts",asyn
   assert.equal(secondStarted,true);
   await fs.rm(base,{recursive:true,force:true});
 });
+
+test("candidate promotion and rollback share the workspace lock",async()=>{
+  const base=await fs.mkdtemp(path.join(os.tmpdir(),"jora-promotion-rollback-lock-"));
+  const repository=new WorkspaceRepository({root:base,git:{branch:async()=>"main",status:async()=>""}});
+  repository.ready=true;
+  repository.baseBranch="main";
+  let releasePromotion;
+  const promotionWait=new Promise(resolve=>{releasePromotion=resolve;});
+  let promotionStarted=false;
+  let rollbackStarted=false;
+  repository._promoteCandidateUnlocked=async()=>{promotionStarted=true;await promotionWait;return {promoted:true};};
+  repository._rollbackToUnlocked=async()=>{rollbackStarted=true;return {rolledBack:true};};
+  const promotion=repository.promoteCandidate();
+  while(!promotionStarted) await new Promise(resolve=>setTimeout(resolve,5));
+  const rollback=repository.rollbackTo("HEAD");
+  await new Promise(resolve=>setTimeout(resolve,40));
+  assert.equal(rollbackStarted,false,"rollback must wait while promotion holds workspace lock");
+  releasePromotion();
+  assert.deepEqual(await promotion,{promoted:true});
+  assert.deepEqual(await rollback,{rolledBack:true});
+  assert.equal(rollbackStarted,true);
+  await fs.rm(base,{recursive:true,force:true});
+});
