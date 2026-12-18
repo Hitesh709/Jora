@@ -38,3 +38,39 @@ test("v3.00 exposes end-to-end customer production capabilities",()=>{
   assert.equal(platform.status().version,"3.50.0");
   assert.equal(platform.status().capabilities.productionPipeline,true);
 });
+
+
+test("customer mission orchestrator carries planning evidence through delivery and production URL",async()=>{
+  const transitions=[];
+  const mission={id:"mission-1",tenantId:"tenant-1",projectId:"project-1",objective:"Build a tested web app"};
+  const missionManager={transition:(id,status,evidence={})=>{transitions.push({id,status,evidence});return {id,status,evidence};}};
+  const records=[];
+  const factory={
+    createDelivery:async input=>({id:"delivery-1",...input}),
+    updateDelivery:async(id,patch)=>records.push({id,patch}),
+    recordProductionUrl:async input=>records.push({productionUrl:input})
+  };
+  const executionPlatform={
+    control:async()=>({ready:true}),
+    externalEndToEnd:async input=>({status:"DELIVERED",commit:"rev-123",productionUrl:"https://app.example.test",deploymentStatus:{id:"deploy-1"},mutation:{result:{commit:"rev-123"}}})
+  };
+  const orchestrator=new CustomerMissionOrchestrator({
+    missionManager,executionPlatform,
+    productUnderstanding:{understand:async()=>({features:["app"],acceptanceCriteria:["tests pass"]})},
+    architecturePlanner:{plan:async()=>({plan:{stack:"web"},risks:[]})},
+    taskDAGGenerator:{generate:async()=>({dag:[{id:"build",dependsOn:[]}]})},
+    applicationFactory:factory,
+    customer:{versions:{record:input=>({version:"v1",...input})}}
+  });
+  const result=await orchestrator.execute(mission,{context:{delivery:{branch:"jora-candidate",files:[{path:"index.html",content:"ok"}],payload:{repo:"demo"}}}});
+  assert.equal(result.status,"DELIVERED");
+  assert.equal(result.evidence.planning.specification.features[0],"app");
+  assert.equal(result.evidence.planning.architecture.stack,"web");
+  assert.equal(result.evidence.planning.dag[0].id,"build");
+  assert.equal(result.evidence.delivery.productionUrl,"https://app.example.test");
+  assert.equal(result.evidence.version.revision,"rev-123");
+  assert.deepEqual(transitions.map(x=>x.status),["RUNNING","PLANNED","DELIVERED"]);
+  assert.equal(records.length,2);
+  assert.equal(records[0].productionUrl.status,"DELIVERED");
+  assert.equal(records[1].patch.revision,"rev-123");
+});
