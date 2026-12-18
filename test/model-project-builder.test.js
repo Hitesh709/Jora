@@ -198,3 +198,25 @@ test("workspace file reads and writes reject symlink escapes",async()=>{
   assert.equal(await fs.readFile(path.join(outside,"secret.txt"),"utf8"),"outside data");
   await fs.rm(base,{recursive:true,force:true});
 });
+
+test("model project builder preserves omitted files and only applies explicit deletions",async()=>{
+  const writes=[];
+  const deletes=[];
+  const builder=new ModelProjectBuilder({
+    modelGateway:{complete:async()=>({text:JSON.stringify({files:[{path:"src/app.js",content:"updated"}],deleteFiles:["old-feature.js"]}),model:"test"})},
+    repository:{write:async(path,content)=>{writes.push([path,content]);return {path};},deleteFile:async(path)=>{deletes.push(path);return {deleted:true,path};}}
+  });
+  const result=await builder.build({command:"update app",specification:{},context:{existingProject:{files:[{path:"keep-me.js",content:"old"}]}}});
+  assert.deepEqual(writes,[["src/app.js","updated"]]);
+  assert.deepEqual(deletes,["old-feature.js"]);
+  assert.deepEqual(result.deleted,[{deleted:true,path:"old-feature.js"}]);
+});
+test("model project builder rejects unsafe explicit deletion paths before writing",async()=>{
+  const writes=[];
+  const builder=new ModelProjectBuilder({
+    modelGateway:{complete:async()=>({text:JSON.stringify({files:[{path:"safe.js",content:"ok"}],deleteFiles:["../outside.js"]}),model:"test"})},
+    repository:{write:async(path,content)=>writes.push([path,content]),deleteFile:async()=>{}}
+  });
+  await assert.rejects(()=>builder.build({command:"update app",specification:{}}),/Unsafe deletion path/);
+  assert.deepEqual(writes,[]);
+});
