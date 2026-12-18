@@ -157,6 +157,7 @@ export class CustomerPolicyGate {
     const normalized=String(risk).toLowerCase();
     if(!tenantId||!projectId||!objective) return {allowed:false,status:"INVALID_MISSION"};
     if(!["low","medium","high"].includes(normalized)) return {allowed:false,status:"INVALID_RISK_LEVEL"};
+    if(typeof approved!=="boolean") return {allowed:false,status:"INVALID_APPROVAL_VALUE"};
     if(normalized==="high"&&!approved) return {allowed:false,status:"CUSTOMER_APPROVAL_REQUIRED"};
     return {allowed:true,status:"CUSTOMER_POLICY_APPROVED"};
   }
@@ -166,9 +167,11 @@ export class CustomerArtifactLineage {
   constructor({store=null}={}){this.store=store;this.records=[];}
   async load(){this.records=await this.store?.read?.([])||[];return this.records;}
   async persist(){if(this.store?.write) await this.store.write(this.records); else if(this.store?.save) await this.store.save(this.records);}
-  record({tenantId,projectId,missionId,artifact,result=null}={}) {
+  async record({tenantId,projectId,missionId,artifact,result=null}={}) {
     const record={id:"customer_artifact_"+randomUUID(),tenantId,projectId,missionId,artifact,result,at:new Date().toISOString()};
-    this.records.push(record); this.persist(); return record;
+    this.records.push(record);
+    await this.persist();
+    return record;
   }
   list({tenantId,projectId}={}) { return this.records.filter(x=>(!tenantId||x.tenantId===tenantId)&&(!projectId||x.projectId===projectId)); }
 }
@@ -179,7 +182,7 @@ export class CustomerProductionPipeline {
     const gate=this.policy.evaluate(input);
     if(!gate.allowed) return gate;
     const result=await this.lifecycle.run({missionId:input.missionId,context:input.context});
-    if(result.mission) this.lineage.record({tenantId:input.tenantId,projectId:input.projectId,missionId:input.missionId,artifact:"customer-production-pipeline",result});
+    if(result.mission) await this.lineage.record({tenantId:input.tenantId,projectId:input.projectId,missionId:input.missionId,artifact:"customer-production-pipeline",result});
     return {...result,policy:gate};
   }
 }
