@@ -60,3 +60,36 @@ test("durable usage recording rolls back in-memory event when persistence fails"
   await assert.rejects(()=>meter.recordDurable({tenantId:"t1",metric:"missions"}),/disk unavailable/);
   assert.equal(meter.list().length,0);
 });
+
+
+test("tenant create and suspend roll back memory when durable writes fail",async()=>{
+  let fail=false;
+  const tenants=new CustomerTenantRegistry({store:{write:async()=>{if(fail)throw new Error("store unavailable");}}});
+  await assert.rejects(()=>tenants.create({name:"Acme"}),/store unavailable/);
+  assert.equal(tenants.list().length,0);
+  fail=true;
+  tenants.tenants.set("t1",{id:"t1",name:"Acme",status:"ACTIVE"});
+  await assert.rejects(()=>tenants.suspend("t1"),/store unavailable/);
+  assert.equal((await tenants.get("t1")).status,"ACTIVE");
+});
+
+test("durable project creation and repository attachment roll back on persistence failure",async()=>{
+  let fail=false;
+  const projects=new ProjectRegistry({store:{write:async()=>{if(fail)throw new Error("store unavailable");}}});
+  await assert.rejects(()=>projects.createDurable({tenantId:"t1",name:"app"}),/store unavailable/);
+  assert.equal(projects.list().length,0);
+  const project=projects.create({tenantId:"t1",name:"app"});
+  fail=true;
+  await assert.rejects(()=>projects.attachRepository(project.id,{owner:"o",name:"r"}),/store unavailable/);
+  assert.equal(project.repository,null);
+});
+
+test("durable workspace and version records roll back memory on persistence failure",async()=>{
+  const store={write:async()=>{throw new Error("store unavailable");}};
+  const workspaces=new CustomerWorkspaceRegistry({store});
+  await assert.rejects(()=>workspaces.ensure({tenantId:"t1",projectId:"p1",path:"/tmp/ws"}),/store unavailable/);
+  assert.equal(workspaces.list().length,0);
+  const versions=new CustomerVersionRegistry({store});
+  await assert.rejects(()=>versions.recordDurable({tenantId:"t1",projectId:"p1",missionId:"m1"}),/store unavailable/);
+  assert.equal(versions.list().length,0);
+});
