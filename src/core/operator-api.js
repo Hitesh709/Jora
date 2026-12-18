@@ -534,7 +534,7 @@ export class OperatorApi {
           });
         } catch {}
       }
-      return json(res,200,{accepted:true,status:"UNDERSTOOD",projectId:understanding?.projectState?.project||projectContext.projectId||null,projectState:understanding?.projectState||null,understanding,specification});
+      return json(res,200,{accepted:true,status:"UNDERSTOOD",projectId:projectContext.projectId||projectStateKey(understanding?.projectState?.project||understanding?.conversation?.project||"")||null,projectState:understanding?.projectState||null,understanding,specification});
     }
     if(method==="POST" && path==="/v1/architecture/plan") {
       const body=await readBody(req,this.maxBodyBytes);
