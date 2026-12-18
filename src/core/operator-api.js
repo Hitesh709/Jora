@@ -72,6 +72,7 @@ export class OperatorApi {
     auditLog=null,
     productUnderstanding=null,
     architecturePlanner=null,
+    autonomousArchitectCore=null,
     taskDAGGenerator=null,
     autonomousProductBuilder=null,
     autonomousCodingOrchestrator=null,
@@ -109,6 +110,7 @@ export class OperatorApi {
     this.auditLog=auditLog;
     this.productUnderstanding=productUnderstanding;
     this.architecturePlanner=architecturePlanner;
+    this.autonomousArchitectCore=autonomousArchitectCore;
     this.taskDAGGenerator=taskDAGGenerator;
     this.autonomousProductBuilder=autonomousProductBuilder;
     this.autonomousCodingOrchestrator=autonomousCodingOrchestrator;
@@ -539,15 +541,19 @@ export class OperatorApi {
       return json(res,200,{accepted:true,status:"UNDERSTOOD",projectId:understanding?.projectState?.project||projectContext.projectId||null,projectState:understanding?.projectState||null,understanding,specification});
     }
     if(method==="POST" && path==="/v1/architecture/plan") {
-      if(!this.architecturePlanner) return json(res,503,{error:"architecture_planner_not_configured"});
       const body=await readBody(req,this.maxBodyBytes);
       try {
-        const result=await this.architecturePlanner.plan({
+        const context={...(body.context??{}),tenantId};
+        const objective=body.objective??body.specification??body.input;
+        if(this.autonomousArchitectCore?.plan && objective) {
+          return json(res,200,await this.autonomousArchitectCore.plan({objective,context}));
+        }
+        if(!this.architecturePlanner) return json(res,503,{error:"architecture_planner_not_configured"});
+        return json(res,200,await this.architecturePlanner.plan({
           specification:body.specification,
           input:body.input,
-          context:{...(body.context??{}),tenantId}
-        });
-        return json(res,200,result);
+          context
+        }));
       } catch(error) {
         return json(res,400,{accepted:false,status:"FAILED",error:error.message});
       }
