@@ -156,6 +156,7 @@ export class CustomerPolicyGate {
   evaluate({tenantId,projectId,objective,risk="medium",approved=false}={}) {
     const normalized=String(risk).toLowerCase();
     if(!tenantId||!projectId||!objective) return {allowed:false,status:"INVALID_MISSION"};
+    if(!["low","medium","high"].includes(normalized)) return {allowed:false,status:"INVALID_RISK_LEVEL"};
     if(normalized==="high"&&!approved) return {allowed:false,status:"CUSTOMER_APPROVAL_REQUIRED"};
     return {allowed:true,status:"CUSTOMER_POLICY_APPROVED"};
   }
