@@ -76,3 +76,21 @@ test("candidate promotion and rollback share the workspace lock",async()=>{
   assert.equal(rollbackStarted,true);
   await fs.rm(base,{recursive:true,force:true});
 });
+
+test("failed promotion restores the original candidate branch",async()=>{
+  const base=await fs.mkdtemp(path.join(os.tmpdir(),"jora-promotion-restore-"));
+  let activeBranch="jora/candidate-failure";
+  const git={
+    branch:async()=>activeBranch,
+    currentCommit:async()=>activeBranch==="main"?"base-commit":"candidate-commit",
+    checkout:async branch=>{activeBranch=branch;},
+    mergeFastForward:async()=>{throw new Error("simulated fast-forward conflict");}
+  };
+  const repository=new WorkspaceRepository({root:base,git});
+  repository.ready=true;
+  repository.baseBranch="main";
+  repository.candidateBranch="jora/candidate-failure";
+  await assert.rejects(()=>repository.promoteCandidate(),/simulated fast-forward conflict/);
+  assert.equal(activeBranch,"jora/candidate-failure","promotion failure must restore the branch that was active before promotion");
+  await fs.rm(base,{recursive:true,force:true});
+});
