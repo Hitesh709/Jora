@@ -93,8 +93,8 @@ export class WorkspaceRepository {
     this.candidateBase=await this.git.currentCommit();
     return {branch,base:this.candidateBase};
   }
-  async prepareFreshCandidate(id=Date.now(),base=this.baseBranch||"HEAD") {
-    const candidate=await this.prepareCandidate(id,base);
+  async prepareFreshCandidate(id=Date.now(),base=this.baseBranch||"HEAD") {\n    return this.withWorkspaceLock(()=>this._prepareFreshCandidateUnlocked(id,base));\n  }\n  async _prepareFreshCandidateUnlocked(id=Date.now(),base=this.baseBranch||"HEAD") {
+    const candidate=await this._prepareCandidateUnlocked(id,base);
     // A new product must not inherit the previous promoted application's files.
     // Keep Git history/branch isolation, but start the candidate filesystem empty.
     const tracked=await this.git.runner.run("git",["ls-files"],{cwd:this.root});
