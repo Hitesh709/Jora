@@ -77,6 +77,7 @@ test("tenant create and suspend roll back memory when durable writes fail",async
 test("durable project creation and repository attachment roll back on persistence failure",async()=>{
   let fail=false;
   const projects=new ProjectRegistry({store:{write:async()=>{if(fail)throw new Error("store unavailable");}}});
+  fail=true;
   await assert.rejects(()=>projects.createDurable({tenantId:"t1",name:"app"}),/store unavailable/);
   assert.equal(projects.list().length,0);
   fail=false;
