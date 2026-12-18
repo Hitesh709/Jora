@@ -38,15 +38,26 @@ export class JoraRuntime {
       if(execution) await this.executionStore.append(execution.id,{type:"COMMAND_ACCEPTED",command});
 
       let candidateContext={...serializableContext,executionId:execution?.id};
+      // Carry the validated Phase 11–50 architect plan into the actual
+      // generation context; planning it without informing the builder is a
+      // disconnected control-plane step.
+      const autonomousArchitecture=serializableContext.architecturePlan??null;
+      let planning=autonomousArchitecture ? {
+        specification:autonomousArchitecture.requirements??null,
+        architecture:autonomousArchitecture.contract??autonomousArchitecture.architecture??null,
+        dag:{nodes:Array.isArray(autonomousArchitecture.taskDAG)?autonomousArchitecture.taskDAG:[],criticalPath:autonomousArchitecture.criticalPath??[]},
+        autonomousArchitecture
+      } : null;
+      if(planning) candidateContext={...candidateContext,planning};
       // Native Jora planning runs before generation, so the agent remains
-      // useful without an external model API key.
-      let planning=null;
+      // useful without an external model API key. Merge its plan with the
+      // validated autonomous architecture instead of replacing it.
       if(this.productUnderstanding&&this.architecturePlanner&&this.taskDAGGenerator){
         progress({phase:"ARCHITECTURE",status:"RUNNING",message:"Planning architecture and task DAG"});
         const specification=await this.productUnderstanding.understand({input:command,context:{...serializableContext,executionId:execution?.id}});
         const architecture=await this.architecturePlanner.plan({specification,input:command,context:{...serializableContext,executionId:execution?.id}});
         const dag=this.taskDAGGenerator.generate({specification,architecture:architecture.plan});
-        planning={specification,architecture:architecture.plan,dag:dag.dag};
+        planning={specification,architecture:architecture.plan,dag:dag.dag,autonomousArchitecture};
         candidateContext={...candidateContext,planning};
         if(execution) await this.executionStore.append(execution.id,{
           type:"JORA_PLAN_READY",
