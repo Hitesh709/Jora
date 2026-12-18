@@ -154,6 +154,22 @@ export class OperatorApi {
     if(!projectId) return null;
     try { return await this.projectStateStore.save(projectId,state); } catch { return null; }
   }
+  async _understandConversation({input,messages=[],context={}}={}) {
+    const history=Array.isArray(messages)?messages:[];
+    let projectContext=await this._projectContext(context);
+    let understanding=this.conversationIntelligence?.understand({input,messages:history,context:projectContext})
+      || this.intentUnderstanding?.understand({input,messages:history,context:projectContext}) || null;
+    const inferredProjectId=projectContext.projectId
+      || projectStateKey(understanding?.conversation?.project||understanding?.projectState?.project||'') || null;
+    if(inferredProjectId&&!projectContext.projectState) {
+      projectContext=await this._projectContext({...projectContext,projectId:inferredProjectId});
+      if(projectContext.projectState) understanding=this.conversationIntelligence?.understand({input,messages:history,context:projectContext})
+        || this.intentUnderstanding?.understand({input,messages:history,context:projectContext}) || understanding;
+    }
+    projectContext={...projectContext,projectId:projectContext.projectId||inferredProjectId};
+    await this._persistProjectState(understanding,projectContext);
+    return {understanding,context:projectContext};
+  }
 
   _rateLimited(req) {
     const now=Date.now(); const key=req.socket?.remoteAddress||"unknown";
@@ -451,17 +467,7 @@ export class OperatorApi {
               .slice(-24)
               .map(item=>({role:item.role,content:item.content.slice(0,12000)}))
           : [];
-        const projectContext=await this._projectContext(body.context||{});
-      const understanding=this.conversationIntelligence?.understand({
-        input:body.message.trim(),
-        messages:conversation,
-        context:projectContext
-      }) || this.intentUnderstanding?.understand({
-        input:body.message.trim(),
-        messages:conversation,
-        context:projectContext
-      }) || null;
-      await this._persistProjectState(understanding,projectContext);
+        const {understanding,context:projectContext}=await this._understandConversation({input:body.message.trim(),messages:conversation,context:body.context||{}});
         const languageName=understanding?.language?.name||"English";
         const normalizedIntent=understanding?.normalizedText||body.message.trim();
         const complete=()=>this.modelGateway.complete({
@@ -518,17 +524,7 @@ export class OperatorApi {
     if(method==="POST" && path==="/v1/understand") {
       const body=await readBody(req,this.maxBodyBytes);
       if(typeof body.input!=="string" || !body.input.trim()) return json(res,400,{error:"input is required"});
-      const projectContext=await this._projectContext(body.context||{});
-      const understanding=this.conversationIntelligence?.understand({
-        input:body.input.trim(),
-        messages:Array.isArray(body.messages)?body.messages:[],
-        context:projectContext
-      }) || this.intentUnderstanding?.understand({
-        input:body.input.trim(),
-        messages:Array.isArray(body.messages)?body.messages:[],
-        context:projectContext
-      });
-      await this._persistProjectState(understanding,projectContext);
+      const {understanding,context:projectContext}=await this._understandConversation({input:body.input.trim(),messages:Array.isArray(body.messages)?body.messages:[],context:body.context||{}});
       let specification=null;
       if(this.productUnderstanding?.understand){
         try {
@@ -1239,15 +1235,7 @@ export class OperatorApi {
         return json(res,400,{error:"command is required"});
       }
       const requestId=randomUUID();
-      const requestUnderstanding=this.conversationIntelligence?.understand({
-        input:body.command.trim(),
-        messages:Array.isArray(body.messages)?body.messages:[],
-        context:body.context||{}
-      }) || this.intentUnderstanding?.understand({
-        input:body.command.trim(),
-        messages:Array.isArray(body.messages)?body.messages:[],
-        context:body.context||{}
-      }) || null;
+      const {understanding:requestUnderstanding,context:resolvedProjectContext}=await this._understandConversation({input:body.command.trim(),messages:Array.isArray(body.messages)?body.messages:[],context:body.context||{}});
       const normalizedCommand=requestUnderstanding?.normalizedText||body.command.trim();
       const selectedProvider=typeof body.context?.provider==="string" ? body.context.provider.trim() : "jora";
       if(selectedProvider && selectedProvider!=="jora") {
@@ -1299,7 +1287,7 @@ export class OperatorApi {
           originalCommand:body.command.trim(),
           intentUnderstanding:requestUnderstanding,
           constraints:body.constraints??{},
-          context:{...(body.context??{}),apiRequestId:requestId,tenantId}
+          context:{...(resolvedProjectContext??{}),apiRequestId:requestId,tenantId,projectId:resolvedProjectContext?.projectId||projectStateKey(requestUnderstanding?.projectState?.project||'')||null,projectState:requestUnderstanding?.projectState||resolvedProjectContext?.projectState||null,conversationGoal:requestUnderstanding?.goal||null,conversationProject:requestUnderstanding?.conversation?.project||null,messages:Array.isArray(body.messages)?body.messages.slice(-24):[]}
         });
       } catch(error) {
         this.backgroundExecutions.delete(requestId);
@@ -1365,7 +1353,7 @@ export class OperatorApi {
       timer.unref?.();
       record.timer=timer;
 
-      return json(res,202,{requestId,accepted:true,status:"RUNNING",provider:"jora",model:"jora"});
+      return json(res,202,{requestId,accepted:true,status:"RUNNING",provider:"jora",model:"jora",projectId:resolvedProjectContext?.projectId||projectStateKey(requestUnderstanding?.projectState?.project||'')||null,projectState:requestUnderstanding?.projectState||null,understanding:requestUnderstanding});
     }
 
     const asyncCancelMatch=path.match(/^\/v1\/execute\/async\/([^/]+)\/cancel$/);
