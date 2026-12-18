@@ -172,3 +172,21 @@ test("customer artifact lineage does not publish an in-memory record when durabl
   await assert.rejects(lineage.record({tenantId:"t",projectId:"p",missionId:"m",artifact:"failed-write"}),/lineage storage unavailable/);
   assert.equal(lineage.list().length,0);
 });
+
+
+test("customer mission manager awaits persistence and rolls back failed transitions",async()=>{
+  const {CustomerMissionManager}=await import("../src/core/customer-control-plane-v2.js");
+  const manager=new CustomerMissionManager({store:{write:async()=>{throw new Error("mission store unavailable");}}});
+  const mission=manager.create({tenantId:"t",projectId:"p",objective:"build"});
+  const originalStatus=mission.status;
+  await assert.rejects(manager.transition(mission.id,"RUNNING"),/mission store unavailable/);
+  assert.equal(manager.get(mission.id).status,originalStatus);
+});
+
+test("customer mission orchestrator rejects malformed mission before state mutation",async()=>{
+  let transitions=0;
+  const orchestrator=new CustomerMissionOrchestrator({missionManager:{transition:async()=>{transitions++;}}});
+  const result=await orchestrator.execute({id:"",tenantId:"t",projectId:"p",objective:"build"});
+  assert.deepEqual(result,{accepted:false,status:"INVALID_MISSION"});
+  assert.equal(transitions,0);
+});
