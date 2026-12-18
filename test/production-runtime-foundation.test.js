@@ -25,3 +25,21 @@ test("security council blocks embedded secrets",async()=>{
   assert.equal(security.passed,false);
   assert.equal(security.reports[0].passed,false);
 });
+
+
+test("workspace lock stays outside the working tree and serializes operations",async()=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),"jora-lock-"));
+  const repository=new WorkspaceRepository({root});
+  await repository.ensureReady();
+  let active=0;
+  let maxActive=0;
+  const run=()=>repository.withWorkspaceLock(async()=>{
+    active++;
+    maxActive=Math.max(maxActive,active);
+    await new Promise(resolve=>setTimeout(resolve,30));
+    active--;
+  });
+  await Promise.all([run(),run(),run()]);
+  assert.equal(maxActive,1,"workspace lock must serialize competing operations");
+  assert.equal(await repository.git.status(),"","lock metadata must not dirty the workspace");
+});
