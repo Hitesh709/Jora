@@ -41,6 +41,18 @@ test("model gateway routes to registered provider", async () => {
   assert.equal(result.model,"mock");
 });
 
+test("model gateway prevents silent provider replacement and validates responses", async () => {
+  const gateway=new ModelGateway({defaultModel:"mock"});
+  const provider={complete:async()=>({content:"first"})};
+  gateway.register("mock",provider);
+  assert.throws(()=>gateway.register("mock",{complete:async()=>({content:"replacement"})}),/already registered/);
+  gateway.register("mock",{complete:async()=>({content:"replacement"})},{replace:true});
+  assert.equal((await gateway.complete({messages:[]})).content,"replacement");
+  gateway.register("broken",{complete:async()=>"not-an-object"});
+  await assert.rejects(()=>gateway.complete({model:"broken"}),/invalid response/);
+  assert.throws(()=>new ModelGateway({defaultModel:""}),/defaultModel/);
+});
+
 test("agent runtime can execute a tool then finish", async () => {
   const tools = new ToolRegistry();
   tools.register({name:"echo", permissions:["basic"], handler:({value})=>({value})});
