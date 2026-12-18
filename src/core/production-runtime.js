@@ -716,6 +716,7 @@ Limit: ${limit}`}]});
         auditLog,
         productUnderstanding,
         architecturePlanner,
+        autonomousArchitectCore:architectCore,
         taskDAGGenerator,
         autonomousProductBuilder,
         autonomousCodingOrchestrator,
