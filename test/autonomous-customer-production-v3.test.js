@@ -122,3 +122,18 @@ test("customer policy rejects unknown risk levels instead of bypassing approval 
   assert.equal(gate.evaluate({tenantId:"t",projectId:"p",objective:"deploy",risk:"low"}).allowed,true);
   assert.equal(gate.evaluate({tenantId:"t",projectId:"p",objective:"deploy",risk:"high"}).status,"CUSTOMER_APPROVAL_REQUIRED");
 });
+
+
+test("customer policy rejects non-boolean approval claims",()=>{
+  const gate=new CustomerPolicyGate();
+  assert.equal(gate.evaluate({tenantId:"t",projectId:"p",objective:"deploy",risk:"high",approved:"true"}).status,"INVALID_APPROVAL_VALUE");
+  assert.equal(gate.evaluate({tenantId:"t",projectId:"p",objective:"deploy",risk:"high",approved:1}).status,"INVALID_APPROVAL_VALUE");
+});
+
+test("customer artifact lineage awaits durable store writes",async()=>{
+  let persisted=null;
+  const lineage=new (await import("../src/core/autonomous-customer-production-v3.js")).CustomerArtifactLineage({store:{write:async records=>{await new Promise(resolve=>setTimeout(resolve,5));persisted=records;}}});
+  const record=await lineage.record({tenantId:"t",projectId:"p",missionId:"m",artifact:"test"});
+  assert.equal(persisted[0].id,record.id);
+  assert.equal(lineage.list().length,1);
+});
