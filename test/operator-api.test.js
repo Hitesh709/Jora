@@ -109,6 +109,7 @@ test("operator api persists and restores project memory",async()=>{
     });
     assert.equal(second.status,200);
     const secondBody=await second.json();
+    assert.equal(secondBody.projectId,"mini-car-racing-game");
     assert.equal(secondBody.projectState.project,"mini car racing game");
     assert.equal(secondBody.projectState.lastAction,"modify");
   } finally { await api.stop(); }
