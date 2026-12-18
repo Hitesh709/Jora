@@ -220,3 +220,36 @@ test("model project builder rejects unsafe explicit deletion paths before writin
   await assert.rejects(()=>builder.build({command:"update app",specification:{}}),/Unsafe deletion path/);
   assert.deepEqual(writes,[]);
 });
+
+
+test("model project builder receives validated autonomous architecture, traceability, and security evidence",async()=>{
+  const writes=[];
+  const calls=[];
+  const builder=makeBuilder(JSON.stringify({files:[{path:"src/app.js",content:"export const ready=true;"}]}),writes,calls);
+  const architecturePlan={
+    contract:{id:"ARCH-RACING-52",objective:"Build mini racing game",components:[{id:"race-ui",name:"Race UI"}],decisions:[{id:"ADR-1",decision:"Keep gameplay state isolated"}]},
+    requirements:{functional:["player controls","lap counter"],acceptanceCriteria:["Player can finish a lap"]},
+    taskDAG:[{id:"race-core",title:"Implement lap tracking",dependencies:[]}],
+    traceability:[{requirementId:"REQ-1",componentIds:["race-ui"]}],
+    securityValidation:{passed:true,findings:[]},
+    architectureRegression:{passed:true,regressions:[]}
+  };
+  await builder.build({
+    command:"Mara mate mini racing game banavo",
+    specification:{goals:["mini racing game"]},
+    context:{planning:{
+      specification:architecturePlan.requirements,
+      architecture:architecturePlan.contract,
+      dag:{nodes:architecturePlan.taskDAG},
+      autonomousArchitecture:architecturePlan
+    }}
+  });
+  const prompt=calls[0].messages.find(message=>message.role==="user").content;
+  assert.match(prompt,/ARCH-RACING-52/);
+  assert.match(prompt,/Implement lap tracking/);
+  assert.match(prompt,/Player can finish a lap/);
+  assert.match(prompt,/REQ-1/);
+  assert.match(prompt,/securityValidation/);
+  assert.match(prompt,/architectureRegression/);
+  assert.deepEqual(writes,[["src/app.js","export const ready=true;"]]);
+});
