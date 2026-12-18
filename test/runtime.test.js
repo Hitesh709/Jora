@@ -68,6 +68,18 @@ test("agent runtime can execute a tool then finish", async () => {
   assert.equal(call,2);
 });
 
+test("agent runtime rejects invalid inputs and malformed tool calls", async () => {
+  const tools=new ToolRegistry();
+  const gateway=new ModelGateway({defaultModel:"mock"});
+  gateway.register("mock",{complete:async()=>({toolCall:{arguments:{}}})});
+  const runtime=new AgentRuntime({toolRegistry:tools,modelGateway:gateway});
+  await assert.rejects(()=>runtime.run({id:"agent"},42),/Input is required/);
+  await assert.rejects(()=>runtime.run({id:"agent"},"task",{maxSteps:0}),/maxSteps/);
+  await assert.rejects(()=>runtime.run({id:"agent"},"task"),/invalid tool call/);
+  gateway.register("mock",{complete:async()=>({content:123})},{replace:true});
+  await assert.rejects(()=>runtime.run({id:"agent"},"task"),/content must be a string/);
+});
+
 test("sandbox enforces execution timeout", async () => {
   const sandbox = new Sandbox({executor:async()=>new Promise(r=>setTimeout(()=>r("late"),100)),limits:{timeoutMs:10}});
   await assert.rejects(() => sandbox.run("slow"), /Sandbox timeout/);
