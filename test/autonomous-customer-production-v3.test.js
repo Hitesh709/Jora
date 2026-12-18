@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {CustomerControlPlaneV2} from "../src/core/customer-control-plane-v2.js";
-import {AutonomousCustomerProductionPlatform,CustomerPolicyGate} from "../src/core/autonomous-customer-production-v3.js";
+import {AutonomousCustomerProductionPlatform,CustomerPolicyGate,CustomerMissionOrchestrator} from "../src/core/autonomous-customer-production-v3.js";
 
 test("v2.91 customer mission reaches production execution platform",async()=>{
   const customer=new CustomerControlPlaneV2();
