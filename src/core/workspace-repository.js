@@ -75,7 +75,10 @@ export class WorkspaceRepository {
       await fs.unlink(lockPath).catch(()=>{});
     }
   }
-  async prepareCandidate(id=Date.now(),base=this.baseBranch||"HEAD") {\n    return this.withWorkspaceLock(()=>this._prepareCandidateUnlocked(id,base));\n  }\n  async _prepareCandidateUnlocked(id=Date.now(),base=this.baseBranch||"HEAD") {
+  async prepareCandidate(id=Date.now(),base=this.baseBranch||"HEAD") {
+    return this.withWorkspaceLock(()=>this._prepareCandidateUnlocked(id,base));
+  }
+  async _prepareCandidateUnlocked(id=Date.now(),base=this.baseBranch||"HEAD") {
     await this.ensureReady();
     const status=await this.git.status().catch(()=> "");
     // This repository shares one working directory between candidate builds.
@@ -93,7 +96,10 @@ export class WorkspaceRepository {
     this.candidateBase=await this.git.currentCommit();
     return {branch,base:this.candidateBase};
   }
-  async prepareFreshCandidate(id=Date.now(),base=this.baseBranch||"HEAD") {\n    return this.withWorkspaceLock(()=>this._prepareFreshCandidateUnlocked(id,base));\n  }\n  async _prepareFreshCandidateUnlocked(id=Date.now(),base=this.baseBranch||"HEAD") {
+  async prepareFreshCandidate(id=Date.now(),base=this.baseBranch||"HEAD") {
+    return this.withWorkspaceLock(()=>this._prepareFreshCandidateUnlocked(id,base));
+  }
+  async _prepareFreshCandidateUnlocked(id=Date.now(),base=this.baseBranch||"HEAD") {
     const candidate=await this._prepareCandidateUnlocked(id,base);
     // A new product must not inherit the previous promoted application's files.
     // Keep Git history/branch isolation, but start the candidate filesystem empty.
