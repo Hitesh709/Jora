@@ -24,7 +24,12 @@ export class ProjectRegistry {
     const id="project_"+randomUUID(); const project={id,tenantId,name:name.trim(),repository,environment,workspace,metadata,status:"ACTIVE",createdAt:new Date().toISOString()};
     this.projects.set(id,project); this.persist(); return project;
   }
-  async createDurable(input={}) {\n    if(!input.tenantId||!input.name?.trim()) throw new Error("tenantId and project name are required");\n    const id="project_"+randomUUID(); const project={id,tenantId:input.tenantId,name:input.name.trim(),repository:input.repository??null,environment:input.environment||"production",workspace:input.workspace??null,metadata:input.metadata||{},status:"ACTIVE",createdAt:new Date().toISOString()};\n    this.projects.set(id,project); try { await this.persist(); return project; } catch(error) { this.projects.delete(id); throw error; }\n  }\n  get(id){return this.projects.get(id)||null;}
+  async createDurable(input={}) {
+    if(!input.tenantId||!input.name?.trim()) throw new Error("tenantId and project name are required");
+    const id="project_"+randomUUID(); const project={id,tenantId:input.tenantId,name:input.name.trim(),repository:input.repository??null,environment:input.environment||"production",workspace:input.workspace??null,metadata:input.metadata||{},status:"ACTIVE",createdAt:new Date().toISOString()};
+    this.projects.set(id,project); try { await this.persist(); return project; } catch(error) { this.projects.delete(id); throw error; }
+  }
+  get(id){return this.projects.get(id)||null;}
   async attachRepository(id,repository){const p=this.projects.get(id);if(!p)return null;const previous={...p};p.repository=repository;p.updatedAt=new Date().toISOString();try{await this.persist();return p;}catch(error){Object.assign(p,previous);throw error;}}
   list(tenantId){return [...this.projects.values()].filter(p=>!tenantId||p.tenantId===tenantId);}
   async persist(){await storeWrite(this.store,[...this.projects.values()]);}
