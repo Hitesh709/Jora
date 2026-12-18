@@ -162,7 +162,10 @@ export class WorkspaceRepository {
     });
     return {...local,remote};
   }
-  async promoteCandidate({branch=this.candidateBranch,targetBranch=this.baseBranch??"main",deleteCandidate=false}={}) {
+  async promoteCandidate(options={}) {
+    return this.withWorkspaceLock(()=>this._promoteCandidateUnlocked(options));
+  }
+  async _promoteCandidateUnlocked({branch=this.candidateBranch,targetBranch=this.baseBranch??"main",deleteCandidate=false}={}) {
     await this.ensureReady();
     if(!branch) throw new Error("candidate branch is required");
     let remote=null;
@@ -189,7 +192,10 @@ export class WorkspaceRepository {
       remote
     };
   }
-  async rollbackTo(ref,{branch=this.baseBranch??"main"}={}) {
+  async rollbackTo(ref,options={}) {
+    return this.withWorkspaceLock(()=>this._rollbackToUnlocked(ref,options));
+  }
+  async _rollbackToUnlocked(ref,{branch=this.baseBranch??"main"}={}) {
     await this.ensureReady();
     const local=await this.git.rollbackBranch(branch,ref);
     const remote=this.remoteRepository
