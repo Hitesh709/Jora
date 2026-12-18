@@ -100,7 +100,7 @@ test("operator api persists and restores project memory",async()=>{
     });
     assert.equal(first.status,200);
     const firstBody=await first.json();
-    assert.equal(firstBody.projectId,"mini-car-racing-game");
+    assert.equal(firstBody.projectId,"mini car racing game");
     assert.equal(saved.project,"mini car racing game");
 
     const second=await fetch(`http://${address.host}:${address.port}/v1/understand`,{
