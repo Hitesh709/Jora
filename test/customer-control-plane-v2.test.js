@@ -47,3 +47,16 @@ test("v2.90 customer control plane exposes capabilities",()=>{
   assert.equal(plane.status().version,"3.50.0");
   assert.equal(plane.status().capabilities.executionRouting,true);
 });
+
+
+test("durable mission creation rolls back in-memory state when persistence fails",async()=>{
+  const missions=new CustomerMissionManager({store:{write:async()=>{throw new Error("disk unavailable");}}});
+  await assert.rejects(()=>missions.createDurable({tenantId:"t1",projectId:"p1",objective:"Build"}),/disk unavailable/);
+  assert.equal(missions.list().length,0);
+});
+
+test("durable usage recording rolls back in-memory event when persistence fails",async()=>{
+  const meter=new UsageMeter({store:{write:async()=>{throw new Error("disk unavailable");}}});
+  await assert.rejects(()=>meter.recordDurable({tenantId:"t1",metric:"missions"}),/disk unavailable/);
+  assert.equal(meter.list().length,0);
+});
