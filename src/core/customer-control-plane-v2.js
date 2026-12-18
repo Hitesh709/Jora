@@ -114,6 +114,11 @@ export class CustomerVersionRegistry {
   record({tenantId,projectId,missionId,revision,status="CREATED",metadata={}}={}) {
     const version={id:"version_"+randomUUID(),tenantId,projectId,missionId,revision,status,metadata,createdAt:new Date().toISOString()};this.versions.push(version);this.persist();return version;
   }
+  async recordDurable(input={}) {
+    const version={id:"version_"+randomUUID(),tenantId:input.tenantId,projectId:input.projectId,missionId:input.missionId,revision:input.revision,status:input.status||"CREATED",metadata:input.metadata||{},createdAt:new Date().toISOString()};
+    this.versions.push(version);
+    try { await this.persist(); return version; } catch(error) { this.versions=this.versions.filter(item=>item.id!==version.id); throw error; }
+  }
   async persist(){await storeWrite(this.store,this.versions);}
   list({tenantId,projectId,limit=100}={}){return this.versions.filter(v=>(!tenantId||v.tenantId===tenantId)&&(!projectId||v.projectId===projectId)).slice(-limit).reverse();}
 }
