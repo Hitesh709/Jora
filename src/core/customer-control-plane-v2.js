@@ -8,10 +8,10 @@ export class CustomerTenantRegistry {
   async create({name,plan="standard",metadata={}}={}) {
     if(!name?.trim()) throw new Error("tenant name is required");
     const id="tenant_"+randomUUID(); const tenant={id,name:name.trim(),plan,status:"ACTIVE",metadata,createdAt:new Date().toISOString()};
-    this.tenants.set(id,tenant); await this.persist(); return tenant;
+    this.tenants.set(id,tenant); try { await this.persist(); return tenant; } catch(error) { this.tenants.delete(id); throw error; }
   }
   async get(id){return this.tenants.get(id)||null;}
-  async suspend(id,reason="operator action"){const t=await this.get(id);if(!t)return null;t.status="SUSPENDED";t.reason=reason;t.updatedAt=new Date().toISOString();await this.persist();return t;}
+  async suspend(id,reason="operator action"){const t=await this.get(id);if(!t)return null;const previous={...t};t.status="SUSPENDED";t.reason=reason;t.updatedAt=new Date().toISOString();try{await this.persist();return t;}catch(error){Object.assign(t,previous);throw error;}}
   async persist(){await storeWrite(this.store,[...this.tenants.values()]);}
   list(){return [...this.tenants.values()];}
 }
@@ -24,8 +24,8 @@ export class ProjectRegistry {
     const id="project_"+randomUUID(); const project={id,tenantId,name:name.trim(),repository,environment,workspace,metadata,status:"ACTIVE",createdAt:new Date().toISOString()};
     this.projects.set(id,project); this.persist(); return project;
   }
-  get(id){return this.projects.get(id)||null;}
-  async attachRepository(id,repository){const p=this.projects.get(id);if(!p)return null;p.repository=repository;p.updatedAt=new Date().toISOString();await this.persist();return p;}
+  async createDurable(input={}) {\n    if(!input.tenantId||!input.name?.trim()) throw new Error("tenantId and project name are required");\n    const id="project_"+randomUUID(); const project={id,tenantId:input.tenantId,name:input.name.trim(),repository:input.repository??null,environment:input.environment||"production",workspace:input.workspace??null,metadata:input.metadata||{},status:"ACTIVE",createdAt:new Date().toISOString()};\n    this.projects.set(id,project); try { await this.persist(); return project; } catch(error) { this.projects.delete(id); throw error; }\n  }\n  get(id){return this.projects.get(id)||null;}
+  async attachRepository(id,repository){const p=this.projects.get(id);if(!p)return null;const previous={...p};p.repository=repository;p.updatedAt=new Date().toISOString();try{await this.persist();return p;}catch(error){Object.assign(p,previous);throw error;}}
   list(tenantId){return [...this.projects.values()].filter(p=>!tenantId||p.tenantId===tenantId);}
   async persist(){await storeWrite(this.store,[...this.projects.values()]);}
 }
@@ -97,7 +97,7 @@ export class CustomerWorkspaceRegistry {
     let workspace=this.list().find(w=>w.tenantId===tenantId&&w.projectId===projectId&&w.environment===environment);
     if(workspace)return workspace;
     workspace={id:"workspace_"+randomUUID(),tenantId,projectId,path,environment,repository,status:"READY",createdAt:new Date().toISOString()};
-    this.workspaces.set(workspace.id,workspace); await this.persist(); return workspace;
+    this.workspaces.set(workspace.id,workspace); try { await this.persist(); return workspace; } catch(error) { this.workspaces.delete(workspace.id); throw error; }
   }
   list({tenantId,projectId}={}){return [...this.workspaces.values()].filter(w=>(!tenantId||w.tenantId===tenantId)&&(!projectId||w.projectId===projectId));}
   async persist(){await storeWrite(this.store,[...this.workspaces.values()]);}
