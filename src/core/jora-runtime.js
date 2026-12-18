@@ -91,6 +91,32 @@ export class JoraRuntime {
               this.repository.baseBranch??"main"
             );
         candidateContext={...candidateContext,candidate};
+
+        // Follow-up edits need the actual source files from the selected base
+        // revision, not just the conversation's project name. Only hydrate
+        // existing files when the caller explicitly marks this as a
+        // modification; new-project runs must remain clean and isolated.
+        const isProjectModification=
+          serializableContext.preserveExistingProject===true ||
+          serializableContext.conversationGoal?.action==="modify" ||
+          serializableContext.projectState?.lastAction==="modify";
+        if(isProjectModification && !serializableContext.freshProject &&
+          !candidateContext.existingProject && this.repository.snapshot){
+          const excludedDirectories=new Set(["node_modules",".git",".next","dist","build","coverage","vendor"]);
+          const snapshot=await this.repository.snapshot();
+          const files=[];
+          let totalBytes=0;
+          for(const file of snapshot){
+            const segments=String(file.path||"").split(/[\\/]/);
+            if(segments.some(segment=>excludedDirectories.has(segment))) continue;
+            const content=String(file.content??"");
+            const bytes=Buffer.byteLength(content,"utf8");
+            if(files.length>=100 || totalBytes+bytes>600000) break;
+            files.push({path:file.path,content:content.slice(0,30000)});
+            totalBytes+=bytes;
+          }
+          if(files.length) candidateContext={...candidateContext,existingProject:{files}};
+        }
         if(execution) await this.executionStore.append(execution.id,{
           type:"CANDIDATE_CREATED",
           branch:candidate.branch,
