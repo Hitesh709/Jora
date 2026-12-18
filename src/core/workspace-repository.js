@@ -54,6 +54,27 @@ export class WorkspaceRepository {
     this.baseBranch=await this.git.branch();
     this.ready=true;
   }
+  async withWorkspaceLock(operation,{timeoutMs=30000,pollMs=50}={}) {
+    await fs.mkdir(this.root,{recursive:true});
+    const lockPath=path.join(this.root,".jora-workspace.lock");
+    const started=Date.now();
+    let handle;
+    while(!handle){
+      try { handle=await fs.open(lockPath,"wx"); }
+      catch(error){
+        if(error.code!=="EEXIST") throw error;
+        if(Date.now()-started>=timeoutMs) throw new Error("workspace is locked by another build; timed out waiting");
+        await new Promise(resolve=>setTimeout(resolve,pollMs));
+      }
+    }
+    try {
+      await handle.writeFile(JSON.stringify({pid:process.pid,createdAt:new Date().toISOString()}));
+      return await operation();
+    } finally {
+      await handle.close();
+      await fs.unlink(lockPath).catch(()=>{});
+    }
+  }
   async prepareCandidate(id=Date.now(),base=this.baseBranch||"HEAD") {
     await this.ensureReady();
     const status=await this.git.status().catch(()=> "");
