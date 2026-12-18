@@ -63,7 +63,7 @@ export class CustomerMissionManager {
     const mission={id:"mission_"+randomUUID(),tenantId,projectId,objective:objective.trim(),constraints,status:"QUEUED",createdAt:new Date().toISOString()};
     this.missions.set(mission.id,mission); this.persist(); return mission;
   }
-  transition(id,status,result=null){const mission=this.missions.get(id);if(!mission)return null;mission.status=status;mission.result=result;mission.updatedAt=new Date().toISOString();this.persist();return mission;}
+  async transition(id,status,result=null){const mission=this.missions.get(id);if(!mission)return null;const previous={...mission};mission.status=status;mission.result=result;mission.updatedAt=new Date().toISOString();try{await this.persist();return mission;}catch(error){Object.assign(mission,previous);throw error;}}
   get(id){return this.missions.get(id)||null;}
   list(tenantId){return [...this.missions.values()].filter(m=>!tenantId||m.tenantId===tenantId);}
   async persist(){await storeWrite(this.store,[...this.missions.values()]);}
