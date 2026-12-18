@@ -94,6 +94,14 @@ export class WorkspaceRepository {
     await fs.rename(temp,target);
     return {path:relativePath,hash:crypto.createHash("sha256").update(content).digest("hex")};
   }
+  async deleteFile(relativePath) {
+    await this.ensureReady();
+    const target=await this.safePath(relativePath,{allowMissing:false});
+    const stat=await fs.lstat(target);
+    if(!stat.isFile()) throw new Error("only regular workspace files can be deleted");
+    await fs.unlink(target);
+    return {deleted:true,path:String(relativePath)};
+  }
   async read(relativePath) {
     await this.ensureReady();
     return fs.readFile(await this.safePath(relativePath,{allowMissing:false}),"utf8");
