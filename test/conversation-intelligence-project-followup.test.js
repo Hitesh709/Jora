@@ -9,7 +9,7 @@ test("Roman Gujarati follow-up resolves prior game and becomes a scoped project 
     {role:"assistant",content:"I can build a mini car racing game with a track, controls and score."}
   ];
   const result=engine.understand({
-    input:"Aa game ma score add karo",
+    input:"Aama score add karo",
     messages,
     context:{projectId:"mini-racing"}
   });
