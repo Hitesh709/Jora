@@ -137,3 +137,12 @@ test("customer artifact lineage awaits durable store writes",async()=>{
   assert.equal(persisted[0].id,record.id);
   assert.equal(lineage.list().length,1);
 });
+
+
+test("customer policy validates mission identifiers and objective types",()=>{
+  const gate=new CustomerPolicyGate();
+  assert.equal(gate.evaluate({tenantId:7,projectId:"p",objective:"build"}).status,"INVALID_MISSION");
+  assert.equal(gate.evaluate({tenantId:"t",projectId:"p",objective:{text:"deploy"}}).status,"INVALID_MISSION");
+  assert.equal(gate.evaluate({tenantId:"t",projectId:"p",objective:"  "}).status,"INVALID_MISSION");
+  assert.equal(gate.evaluate({tenantId:"t",projectId:"p",objective:" build ",risk:" HIGH ",approved:true}).allowed,true);
+});
