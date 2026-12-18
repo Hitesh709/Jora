@@ -134,7 +134,7 @@ export class CustomerMissionOrchestrator {
         const version=customer?.versions?.record({tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,revision,status:finalStatus,metadata:{deliveryStatus:delivery?.status,productionUrl}});
         return this.missionManager.transition(mission.id,finalStatus,{gate,planning,build,delivery,version});
       }
-      const version=this.customer.versions?.record({tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,status:"PLANNED",metadata:{planning}});
+      const version=customer?.versions?.record({tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,status:"PLANNED",metadata:{planning}});
       return this.missionManager.transition(mission.id,"READY_FOR_EXECUTION",{gate,planning,build,version});
     } catch(error) {
       return this.missionManager.transition(mission.id,"FAILED",{error:error.message});
