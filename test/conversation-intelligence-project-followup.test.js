@@ -6,7 +6,7 @@ test("Roman Gujarati follow-up resolves prior game and becomes a scoped project 
   const engine=new ConversationIntelligenceEngine();
   const messages=[
     {role:"user",content:"Mara mate mini car racing game banavo"},
-    {role:"assistant",content:"I can build a mini car racing game with a track, controls and score."}
+    {role:"assistant",content:"I built a mini car racing game."}
   ];
   const result=engine.understand({
     input:"Aama score add karo",
