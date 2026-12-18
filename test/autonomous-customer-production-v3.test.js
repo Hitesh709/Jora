@@ -114,3 +114,11 @@ test("customer mission records failed delivery and does not publish a production
   assert.equal(records[0].patch.revision,"failed-rev");
   assert.equal(records[0].patch.productionUrl,null);
 });
+
+
+test("customer policy rejects unknown risk levels instead of bypassing approval rules",()=>{
+  const gate=new CustomerPolicyGate();
+  assert.deepEqual(gate.evaluate({tenantId:"t",projectId:"p",objective:"deploy",risk:"critical"}),{allowed:false,status:"INVALID_RISK_LEVEL"});
+  assert.equal(gate.evaluate({tenantId:"t",projectId:"p",objective:"deploy",risk:"low"}).allowed,true);
+  assert.equal(gate.evaluate({tenantId:"t",projectId:"p",objective:"deploy",risk:"high"}).status,"CUSTOMER_APPROVAL_REQUIRED");
+});
