@@ -83,7 +83,7 @@ export class ModelProjectBuilder {
     const existing=context.preserveExistingProject!==false && !context.freshProject && context.existingProject?.files?.length
       ? "\n\nExisting project JSON (preserve all working behavior and modify these files for the new request): "+JSON.stringify({project:context.existingProject.project||{},files:context.existingProject.files.map(file=>({path:file.path,content:String(file.content||"").slice(0,30000)}))})
       : "";
-    const prompt="Build the requested product as a real implementation. Return ONLY JSON with a files array. Each item must contain path and content. Implement the user requirements and workflows, not a generic placeholder. Use specification, architecture and task information to decide screens, components, data model, interactions, APIs and tests. Make sensible assumptions when needed. Treat this as a follow-up modification when conversationGoal.action is modify, context.projectState.lastAction is modify, or the command refers to the prior project. Resolve short phrases like add score, add login, fix this, or make it responsive using the recent conversation and project state; do not start a new unrelated app. Preserve existing behavior and add only the requested change. If project files are supplied, edit that project in place and return complete updated files. Command: "+command+" Recent conversation: "+JSON.stringify((context.messages||[]).slice(-12))+" Active goal: "+JSON.stringify(context.conversationGoal||{})+" Project context: "+JSON.stringify(context.projectState||{})+" Project reference: "+JSON.stringify(context.conversationProject||null)+" Specification: "+JSON.stringify(specification)+" Planning: "+JSON.stringify(context.planning||{})+repair+existing;
+    const prompt="Build the requested product as a real implementation. Return ONLY JSON with a files array and optional deleteFiles array. Each files item must contain path and content. deleteFiles may list only files the user explicitly requested to remove; omitted existing files must never be deleted implicitly. If no deletion was requested, return an empty deleteFiles array. Implement the user requirements and workflows, not a generic placeholder. Use specification, architecture and task information to decide screens, components, data model, interactions, APIs and tests. Make sensible assumptions when needed. Treat this as a follow-up modification when conversationGoal.action is modify, context.projectState.lastAction is modify, or the command refers to the prior project. Resolve short phrases like add score, add login, fix this, or make it responsive using the recent conversation and project state; do not start a new unrelated app. Preserve existing behavior and add only the requested change. If project files are supplied, edit that project in place and return complete updated files. Command: "+command+" Recent conversation: "+JSON.stringify((context.messages||[]).slice(-12))+" Active goal: "+JSON.stringify(context.conversationGoal||{})+" Project context: "+JSON.stringify(context.projectState||{})+" Project reference: "+JSON.stringify(context.conversationProject||null)+" Specification: "+JSON.stringify(specification)+" Planning: "+JSON.stringify(context.planning||{})+repair+existing;
     const response=await this.modelGateway.complete({
       messages:[
         {role:"system",content:"You are Jora's Universal Software Factory. Turn the user's natural-language product request and the supplied product specification into a real, runnable application. Implement the requested domain workflows, screens, interactions, data behavior and APIs rather than returning a generic starter or merely changing labels. Use the architecture/task planning as constraints. Generate complete project files, tests and a README. Keep dependencies practical and make the project runnable. Do not include markdown fences. When repairing, preserve working behavior and fix the diagnosed failures rather than merely describing them."},
@@ -119,6 +119,18 @@ export class ModelProjectBuilder {
       normalizedFiles.push({path:normalizedPath,content:file.content});
     }
 
+    const deleteFiles=Array.isArray(parsed.deleteFiles)?parsed.deleteFiles:[];
+    const deleteKeys=new Set();
+    for(const entry of deleteFiles){
+      const rawPath=String(typeof entry==="string"?entry:entry?.path??"").trim().replaceAll("\\\\","/");
+      const parts=rawPath.split("/");
+      if(!rawPath||rawPath.startsWith("/")||/^[a-zA-Z]:/.test(rawPath)||parts.some(segment=>!segment||segment==="."||segment==="..")) throw new Error("Unsafe deletion path: "+rawPath);
+      if(parts.some(segment=>reservedDirectories.has(segment.toLowerCase()))) throw new Error("Deletion path targets a reserved directory: "+rawPath);
+      const key=rawPath.normalize("NFC").toLocaleLowerCase("en-US");
+      if(seenPaths.has(key)) throw new Error("Cannot write and delete the same path: "+rawPath);
+      if(deleteKeys.has(key)) throw new Error("Duplicate deletion path: "+rawPath);
+      deleteKeys.add(key);
+    }
     const written=[];
     const progress=typeof progressCallback==="function" ? progressCallback : ()=>{};
     progress({phase:"CODING",status:"RUNNING",message:`Generating ${normalizedFiles.length} project files`});
@@ -126,6 +138,14 @@ export class ModelProjectBuilder {
       written.push(await repository.write(file.path,file.content));
       progress({phase:"CODING",status:"FILE_WRITTEN",message:`Wrote ${file.path}`,file:{path:file.path,bytes:Buffer.byteLength(file.content,"utf8"),truncated:file.content.length>20000}});
     }
-    return {status:"SUCCEEDED",files:written,model:response.model,cycle:context.cycle??1,repairCycle:Boolean(context.repairFeedback),repository};
+    const deleted=[];
+    if(deleteFiles.length){
+      if(typeof repository.deleteFile!=="function") throw new Error("Repository does not support explicit file deletion");
+      for(const entry of deleteFiles){
+        const filePath=String(typeof entry==="string"?entry:entry.path).trim().replaceAll("\\\\","/");
+        deleted.push(await repository.deleteFile(filePath));
+      }
+    }
+    return {status:"SUCCEEDED",files:written,deleted,model:response.model,cycle:context.cycle??1,repairCycle:Boolean(context.repairFeedback),repository};
   }
 }
