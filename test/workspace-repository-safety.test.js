@@ -34,3 +34,22 @@ test("repository write and read reject symlinks pointing outside workspace",asyn
   assert.equal(await fs.readFile(path.join(outside,"secret.txt"),"utf8"),"safe");
   await fs.rm(base,{recursive:true,force:true});
 });
+
+test("workspace lock serializes operations across competing build attempts",async()=>{
+  const base=await fs.mkdtemp(path.join(os.tmpdir(),"jora-workspace-lock-"));
+  const repository=new WorkspaceRepository({root:base,git:{branch:async()=>"main",status:async()=>""}});
+  let release;
+  const wait=new Promise(resolve=>{release=resolve;});
+  let firstStarted=false;
+  const first=repository.withWorkspaceLock(async()=>{firstStarted=true;await wait;return "first";});
+  while(!firstStarted) await new Promise(resolve=>setTimeout(resolve,5));
+  let secondStarted=false;
+  const second=repository.withWorkspaceLock(async()=>{secondStarted=true;return "second";},{timeoutMs:2000,pollMs:10});
+  await new Promise(resolve=>setTimeout(resolve,40));
+  assert.equal(secondStarted,false);
+  release();
+  assert.equal(await first,"first");
+  assert.equal(await second,"second");
+  assert.equal(secondStarted,true);
+  await fs.rm(base,{recursive:true,force:true});
+});
