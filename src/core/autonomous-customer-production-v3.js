@@ -5,6 +5,11 @@ export class CustomerMissionOrchestrator {
     Object.assign(this,{missionManager,customer:customerControl,executionPlatform,productUnderstanding,architecturePlanner,taskDAGGenerator,projectBuilder,repositoryFactory,applicationFactory});
   }
   async execute(mission,{context={}}={}) {
+    const recordCustomerVersion=async(input)=>{
+      const registry=this.customer??this.executionPlatform?.customerControl;
+      if(typeof registry?.versions?.recordDurable==="function") return registry.versions.recordDurable(input);
+      return registry?.versions?.record(input);
+    };
     if(!mission||typeof mission.id!=="string"||!mission.id.trim()||typeof mission.tenantId!=="string"||typeof mission.projectId!=="string"||typeof mission.objective!=="string"||!mission.objective.trim()) return {accepted:false,status:"INVALID_MISSION"};
     const customer=this.customer??this.executionPlatform?.customerControl;
     try {
@@ -96,7 +101,7 @@ export class CustomerMissionOrchestrator {
                 localTests=repairTests;
               }
               if(!repaired){
-                const version=customer?.versions?.record({
+                const version=await recordCustomerVersion({
                   tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,
                   status:"LOCAL_TEST_FAILED",metadata:{localTests,repairHistory}
                 });
@@ -132,10 +137,10 @@ export class CustomerMissionOrchestrator {
         const productionUrl=delivery?.productionUrl||delivery?.deploymentStatus?.url||delivery?.deployment?.result?.url||null;
         if(productionUrl) await this.applicationFactory?.recordProductionUrl?.({tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,url:productionUrl,status:finalStatus,revision,deploymentId:delivery?.deploymentStatus?.id||null});
         if(deliveryRecord) await this.applicationFactory?.updateDelivery?.(deliveryRecord.id,{status:finalStatus,revision,productionUrl,metadata:{deliveryStatus:delivery?.status,deploymentStatus:delivery?.deploymentStatus}});
-        const version=customer?.versions?.record({tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,revision,status:finalStatus,metadata:{deliveryStatus:delivery?.status,productionUrl}});
+        const version=await recordCustomerVersion({tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,revision,status:finalStatus,metadata:{deliveryStatus:delivery?.status,productionUrl}});
         return await this.missionManager.transition(mission.id,finalStatus,{gate,planning,build,delivery,version});
       }
-      const version=customer?.versions?.record({tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,status:"PLANNED",metadata:{planning}});
+      const version=await recordCustomerVersion({tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,status:"PLANNED",metadata:{planning}});
       return await this.missionManager.transition(mission.id,"READY_FOR_EXECUTION",{gate,planning,build,version});
     } catch(error) {
       return await this.missionManager.transition(mission.id,"FAILED",{error:error.message});
