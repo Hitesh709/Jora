@@ -75,7 +75,7 @@ export class WorkspaceRepository {
       await fs.unlink(lockPath).catch(()=>{});
     }
   }
-  async prepareCandidate(id=Date.now(),base=this.baseBranch||"HEAD") {
+  async prepareCandidate(id=Date.now(),base=this.baseBranch||"HEAD") {\n    return this.withWorkspaceLock(()=>this._prepareCandidateUnlocked(id,base));\n  }\n  async _prepareCandidateUnlocked(id=Date.now(),base=this.baseBranch||"HEAD") {
     await this.ensureReady();
     const status=await this.git.status().catch(()=> "");
     // This repository shares one working directory between candidate builds.
