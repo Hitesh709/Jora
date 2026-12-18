@@ -319,7 +319,6 @@ export async function createProductionJoraRuntime({config,modelGateway}={}) {
   let platformQueue=null;
   const approvalGate=new ApprovalGate({autoApproveLowRisk:config.executionPlatform?.autoApproveLowRisk!==false});
   const workerPool=new WorkerPool({concurrency:config.executionPlatform?.workerConcurrency??2});
-  const railwayDeploymentClient=new WebhookDeploymentClient({webhookUrl:config.deployment?.railway?.webhookUrl,timeoutMs:config.deployment?.timeoutMs});
   const vercelDeploymentClient=new WebhookDeploymentClient({webhookUrl:config.deployment?.vercel?.webhookUrl,timeoutMs:config.deployment?.timeoutMs});
   const executionLedger=new ExecutionLedger({store:new JsonStore({file:config.executionPlatform?.ledgerFile||"./.jora/v2-execution-ledger.json"})});
   const controlPolicy=new ControlPolicyEngine();
@@ -328,8 +327,8 @@ export async function createProductionJoraRuntime({config,modelGateway}={}) {
   const healthVerifier=new DeploymentHealthVerifier({timeoutMs:config.executionPlatform?.healthTimeoutMs||10000});
   const v2CheckpointStore=new FactoryCheckpointStore({file:config.executionPlatform?.checkpointFile||"./.jora/v2-checkpoints.json"});
   const rollbackCoordinator=new RollbackCoordinator({deploymentClient:async ({target,payload})=>{
-    const client=target==="vercel"?vercelDeploymentClient:target==="railway"?railwayDeploymentClient:railwayDeploymentClient;
-    return client.deploy({target,payload});
+    if(target!=="vercel") throw new Error("Unsupported deployment target: "+target+". JORA production deployments use Vercel.");
+    return vercelDeploymentClient.deploy({target,payload});
   },ledger:executionLedger});
   const recoveryController=new RecoveryController({healthVerifier,rollbackCoordinator,ledger:executionLedger});
   const controlLoop=new AutonomousControlLoop({ledger:executionLedger,policy:controlPolicy,preflight:controlPreflight,checkpoints:v2CheckpointStore});
@@ -344,8 +343,8 @@ export async function createProductionJoraRuntime({config,modelGateway}={}) {
   const externalEvidence=new ExecutionEvidenceStore({ledger:executionLedger});
   const externalRollback=new AutomaticRollbackExecutor({rollback:async ({target,ref,payload})=>{
     if(remoteRepository && ref) return remoteRepository.rollback(ref,config.github?.branch||"main");
-    const client=target==="vercel"?vercelDeploymentClient:railwayDeploymentClient;
-    return client.deploy({target,payload});
+    if(target!=="vercel") throw new Error("Unsupported deployment target: "+target+". JORA production deployments use Vercel.");
+    return vercelDeploymentClient.deploy({target,payload});
   }});
   const customerConfig=config.customer??{};
   const customerTenants=new CustomerTenantRegistry({store:new JsonStore({file:customerConfig.tenantStateFile||"./.jora/customer-tenants.json"})});
@@ -424,7 +423,6 @@ export async function createProductionJoraRuntime({config,modelGateway}={}) {
     github:new GitHubExecutionAdapter({repository:remoteRepository}),
     tests:new RealTestExecutionAdapter({runner:testRunner}),
     deployments:{
-      railway:new DeploymentProviderAdapter({client:railwayDeploymentClient,name:"railway"}),
       vercel:new DeploymentProviderAdapter({client:vercelDeploymentClient,name:"vercel"})
     },
     deploymentStatus:new DeploymentStatusPoller({intervalMs:config.executionPlatform?.deploymentPollMs??5000,timeoutMs:config.executionPlatform?.deploymentTimeoutMs??300000}),
@@ -441,7 +439,7 @@ export async function createProductionJoraRuntime({config,modelGateway}={}) {
     queue:platformQueue,
     approvalGate,
     workerPool,
-    deploymentClients:{railway:railwayDeploymentClient,vercel:vercelDeploymentClient},
+    deploymentClients:{vercel:vercelDeploymentClient},
     ledger:executionLedger,
     idempotency:new V2IdempotencyGuard({ledger:executionLedger,ttlMs:config.executionPlatform?.idempotencyTtlMs||86400000}),
     policy:controlPolicy,
