@@ -5,15 +5,16 @@ export class CustomerMissionOrchestrator {
     Object.assign(this,{missionManager,customer:customerControl,executionPlatform,productUnderstanding,architecturePlanner,taskDAGGenerator,projectBuilder,repositoryFactory,applicationFactory});
   }
   async execute(mission,{context={}}={}) {
+    if(!mission||typeof mission.id!=="string"||!mission.id.trim()||typeof mission.tenantId!=="string"||typeof mission.projectId!=="string"||typeof mission.objective!=="string"||!mission.objective.trim()) return {accepted:false,status:"INVALID_MISSION"};
     const customer=this.customer??this.executionPlatform?.customerControl;
     try {
-      this.missionManager.transition(mission.id,"RUNNING");
+      await this.missionManager.transition(mission.id,"RUNNING");
       const baseContext={...context,tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id};
       const gate=await this.executionPlatform?.control?.({
         operation:"customer.mission",risk:context.risk||"medium",evidence:context.evidence||[],
         context:baseContext,phase:"customer"
       });
-      if(gate && gate.ready===false) return this.missionManager.transition(mission.id,"BLOCKED",gate);
+      if(gate && gate.ready===false) return await this.missionManager.transition(mission.id,"BLOCKED",gate);
 
       const specification=this.productUnderstanding
         ? await this.productUnderstanding.understand({input:mission.objective,context:baseContext})
@@ -26,7 +27,7 @@ export class CustomerMissionOrchestrator {
         : null;
 
       const planning={specification,architecture:architecture?.plan??architecture,dag:dag?.dag??dag};
-      this.missionManager.transition(mission.id,"PLANNED",planning);
+      await this.missionManager.transition(mission.id,"PLANNED",planning);
 
       let build=null;
       let deliveryContext=context.delivery?{...context.delivery}:null;
@@ -49,11 +50,11 @@ export class CustomerMissionOrchestrator {
             const files=await workspace.snapshot();
             const artifactGate=this.applicationFactory?.validateArtifacts({files});
             if(artifactGate && !artifactGate.allowed) {
-              return this.missionManager.transition(mission.id,"FAILED",{gate,planning,build,artifactGate});
+              return await this.missionManager.transition(mission.id,"FAILED",{gate,planning,build,artifactGate});
             }
             const buildGate=this.applicationFactory?.validateBuild({files,specification,architecture:planning.architecture});
             if(buildGate && !buildGate.allowed) {
-              return this.missionManager.transition(mission.id,"FAILED",{gate,planning,build,artifactGate,buildGate});
+              return await this.missionManager.transition(mission.id,"FAILED",{gate,planning,build,artifactGate,buildGate});
             }
             const normalizedTests=this.applicationFactory?.normalizeTests(context.testCommandArgs);
             let localTests=await this.executionPlatform?.runTests?.({
@@ -99,7 +100,7 @@ export class CustomerMissionOrchestrator {
                   tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,
                   status:"LOCAL_TEST_FAILED",metadata:{localTests,repairHistory}
                 });
-                return this.missionManager.transition(mission.id,"FAILED",{gate,planning,build,version,repairHistory});
+                return await this.missionManager.transition(mission.id,"FAILED",{gate,planning,build,version,repairHistory});
               }
             }
             deliveryContext={
@@ -132,12 +133,12 @@ export class CustomerMissionOrchestrator {
         if(productionUrl) await this.applicationFactory?.recordProductionUrl?.({tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,url:productionUrl,status:finalStatus,revision,deploymentId:delivery?.deploymentStatus?.id||null});
         if(deliveryRecord) await this.applicationFactory?.updateDelivery?.(deliveryRecord.id,{status:finalStatus,revision,productionUrl,metadata:{deliveryStatus:delivery?.status,deploymentStatus:delivery?.deploymentStatus}});
         const version=customer?.versions?.record({tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,revision,status:finalStatus,metadata:{deliveryStatus:delivery?.status,productionUrl}});
-        return this.missionManager.transition(mission.id,finalStatus,{gate,planning,build,delivery,version});
+        return await this.missionManager.transition(mission.id,finalStatus,{gate,planning,build,delivery,version});
       }
       const version=customer?.versions?.record({tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id,status:"PLANNED",metadata:{planning}});
-      return this.missionManager.transition(mission.id,"READY_FOR_EXECUTION",{gate,planning,build,version});
+      return await this.missionManager.transition(mission.id,"READY_FOR_EXECUTION",{gate,planning,build,version});
     } catch(error) {
-      return this.missionManager.transition(mission.id,"FAILED",{error:error.message});
+      return await this.missionManager.transition(mission.id,"FAILED",{error:error.message});
     }
   }
 }
