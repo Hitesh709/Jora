@@ -5,9 +5,9 @@ export class CustomerMissionOrchestrator {
     Object.assign(this,{missionManager,customer:customerControl,executionPlatform,productUnderstanding,architecturePlanner,taskDAGGenerator,projectBuilder,repositoryFactory,applicationFactory});
   }
   async execute(mission,{context={}}={}) {
-    this.missionManager.transition(mission.id,"RUNNING");
     const customer=this.customer??this.executionPlatform?.customerControl;
     try {
+      this.missionManager.transition(mission.id,"RUNNING");
       const baseContext={...context,tenantId:mission.tenantId,projectId:mission.projectId,missionId:mission.id};
       const gate=await this.executionPlatform?.control?.({
         operation:"customer.mission",risk:context.risk||"medium",evidence:context.evidence||[],
