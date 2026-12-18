@@ -60,7 +60,7 @@ test("customer mission orchestrator carries planning evidence through delivery a
     architecturePlanner:{plan:async()=>({plan:{stack:"web"},risks:[]})},
     taskDAGGenerator:{generate:async()=>({dag:[{id:"build",dependsOn:[]}]})},
     applicationFactory:factory,
-    customer:{versions:{record:input=>({version:"v1",...input})}}
+    customerControl:{versions:{record:input=>({version:"v1",...input})}}
   });
   const result=await orchestrator.execute(mission,{context:{delivery:{branch:"jora-candidate",files:[{path:"index.html",content:"ok"}],payload:{repo:"demo"}}}});
   assert.equal(result.status,"DELIVERED");
@@ -73,4 +73,44 @@ test("customer mission orchestrator carries planning evidence through delivery a
   assert.equal(records.length,2);
   assert.equal(records[0].productionUrl.status,"DELIVERED");
   assert.equal(records[1].patch.revision,"rev-123");
+});
+
+
+test("customer mission blocks before planning or delivery when control gate denies readiness",async()=>{
+  const transitions=[];
+  let planned=0, delivered=0;
+  const orchestrator=new CustomerMissionOrchestrator({
+    missionManager:{transition:(id,status,evidence={})=>(transitions.push(status),{id,status,evidence})},
+    executionPlatform:{control:async()=>({ready:false,reason:"approval required"}),externalEndToEnd:async()=>{delivered++;}},
+    productUnderstanding:{understand:async()=>{planned++;}}
+  });
+  const result=await orchestrator.execute({id:"blocked-1",tenantId:"t",projectId:"p",objective:"deploy"});
+  assert.equal(result.status,"BLOCKED");
+  assert.deepEqual(transitions,["RUNNING","BLOCKED"]);
+  assert.equal(planned,0);
+  assert.equal(delivered,0);
+});
+
+test("customer mission records failed delivery and does not publish a production URL",async()=>{
+  const transitions=[],records=[];
+  const orchestrator=new CustomerMissionOrchestrator({
+    missionManager:{transition:(id,status,evidence={})=>(transitions.push(status),{id,status,evidence})},
+    executionPlatform:{control:async()=>({ready:true}),externalEndToEnd:async()=>({status:"FAILED",commit:"failed-rev"})},
+    applicationFactory:{
+      createDelivery:async()=>({id:"delivery-fail"}),
+      updateDelivery:async(id,patch)=>records.push({id,patch}),
+      recordProductionUrl:async()=>records.push({url:"unexpected"})
+    },
+    customerControl:{versions:{record:input=>({version:"v1",...input})}},
+    productUnderstanding:{understand:async()=>({features:[]})},
+    architecturePlanner:{plan:async()=>({plan:{stack:"web"}})},
+    taskDAGGenerator:{generate:async()=>({dag:[]})}
+  });
+  const result=await orchestrator.execute({id:"failed-1",tenantId:"t",projectId:"p",objective:"build"},{context:{delivery:{branch:"candidate",files:[]}}});
+  assert.equal(result.status,"FAILED");
+  assert.deepEqual(transitions,["RUNNING","PLANNED","FAILED"]);
+  assert.equal(records.length,1);
+  assert.equal(records[0].patch.status,"FAILED");
+  assert.equal(records[0].patch.revision,"failed-rev");
+  assert.equal(records[0].patch.productionUrl,null);
 });
