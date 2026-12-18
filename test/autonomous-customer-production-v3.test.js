@@ -163,3 +163,12 @@ test("customer mission converts initial RUNNING transition errors into a failure
   assert.equal(result.evidence.error,"mission state store unavailable");
   assert.deepEqual(transitions.map(x=>x.status),["RUNNING","FAILED"]);
 });
+
+
+test("customer artifact lineage does not publish an in-memory record when durable write fails",async()=>{
+  const lineage=new (await import("../src/core/autonomous-customer-production-v3.js")).CustomerArtifactLineage({
+    store:{write:async()=>{throw new Error("lineage storage unavailable");}}
+  });
+  await assert.rejects(lineage.record({tenantId:"t",projectId:"p",missionId:"m",artifact:"failed-write"}),/lineage storage unavailable/);
+  assert.equal(lineage.list().length,0);
+});
