@@ -9,6 +9,30 @@ test("tool registry enforces permissions", async () => {
   await assert.rejects(() => tools.execute("echo",{value:"no"},[]), /Permission denied/);
 });
 
+test("tool registry rejects invalid required fields and types before invoking handlers", async () => {
+  let invoked = false;
+  const tools = new ToolRegistry();
+  tools.register({
+    name:"write",
+    inputSchema:{type:"object",required:["path","content"],properties:{path:{type:"string",minLength:1},content:{type:"string"}},additionalProperties:false},
+    permissions:["write"],
+    handler:async()=>{invoked=true;return "written";}
+  });
+  await assert.rejects(()=>tools.execute("write",{path:""},["write"]),/too short/);
+  await assert.rejects(()=>tools.execute("write",{path:"file",content:12},["write"]),/must be string/);
+  await assert.rejects(()=>tools.execute("write",{path:"file",content:"ok",extra:true},["write"]),/not allowed/);
+  assert.equal(invoked,false);
+  assert.equal(await tools.execute("write",{path:"file",content:"ok"},["write"]),"written");
+});
+
+test("tool registry rejects duplicate names and invalid permission declarations", () => {
+  const tools=new ToolRegistry();
+  const handler=()=>{};
+  tools.register({name:"once",handler});
+  assert.throws(()=>tools.register({name:"once",handler}),/already registered/);
+  assert.throws(()=>tools.register({name:"bad",handler,permissions:["",3]}),/permissions/);
+});
+
 test("model gateway routes to registered provider", async () => {
   const gateway = new ModelGateway({defaultModel:"mock"});
   gateway.register("mock",{complete:async()=>({content:"hello"})});
