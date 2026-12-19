@@ -1414,6 +1414,15 @@ export class OperatorApi {
           ? this.executionStore.getByTaskId(requestId)
           : this.executionStore.get?.(requestId));
         if(persisted) {
+          const persistedUpdatedAt=Date.parse(persisted.updatedAt)||Date.parse(persisted.createdAt)||Date.now();
+          const staleRunning=persisted.status==="RUNNING" && Date.now()-persistedUpdatedAt>this.asyncExecutionTimeoutMs+30000;
+          if(staleRunning) {
+            const recoveryError="Execution worker is no longer available; recovered stale RUNNING record after server restart or worker loss";
+            try { await this.executionStore.finish?.(persisted.id,"FAILED",{status:"FAILED",error:recoveryError}); } catch {}
+            persisted.status="FAILED";
+            persisted.result={status:"FAILED",error:recoveryError};
+            persisted.updatedAt=new Date().toISOString();
+          }
           record={
             requestId,
             executionId:persisted.id,
@@ -1425,7 +1434,7 @@ export class OperatorApi {
             trace:persisted.trace||[],
             result:persisted.result?.status ? persisted.result : undefined,
             error:persisted.result?.error||undefined,
-            progress:{phase:persisted.status==="RUNNING"?"RUNNING":persisted.status,message:persisted.status==="RUNNING"?"Execution state restored from durable store":"" ,events:persisted.trace||[]}
+            progress:{phase:persisted.status==="RUNNING"?"RUNNING":persisted.status,message:persisted.status==="RUNNING"?"Execution state restored from durable store":staleRunning?"Recovered stale execution as FAILED":"" ,events:persisted.trace||[]}
           };
         }
       }
