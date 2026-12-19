@@ -96,3 +96,20 @@ test("durable workspace and version records roll back memory on persistence fail
   await assert.rejects(()=>versions.recordDurable({tenantId:"t1",projectId:"p1",missionId:"m1"}),/store unavailable/);
   assert.equal(versions.list().length,0);
 });
+
+
+test("legacy synchronous registry APIs refuse fire-and-forget writes when durable stores are configured",()=>{
+  const store={write:async()=>{throw new Error("should not be called by sync API");}};
+  const projects=new ProjectRegistry({store});
+  assert.throws(()=>projects.create({tenantId:"t",name:"p"}),/use createDurable/);
+  assert.equal(projects.list().length,0);
+  const meter=new UsageMeter({store});
+  assert.throws(()=>meter.record({tenantId:"t",metric:"missions"}),/use recordDurable/);
+  assert.equal(meter.list().length,0);
+  const missions=new CustomerMissionManager({store});
+  assert.throws(()=>missions.create({tenantId:"t",projectId:"p",objective:"build"}),/use createDurable/);
+  assert.equal(missions.list().length,0);
+  const versions=new CustomerVersionRegistry({store});
+  assert.throws(()=>versions.record({tenantId:"t",projectId:"p",missionId:"m"}),/use recordDurable/);
+  assert.equal(versions.list().length,0);
+});
