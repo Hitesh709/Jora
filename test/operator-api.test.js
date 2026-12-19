@@ -367,3 +367,28 @@ test("operator api refuses async start when durable store returns no execution i
     assert.equal(api.backgroundExecutions.size,0);
   } finally { await api.stop(); }
 });
+
+
+test("operator api reports durable persistence warning when stale recovery cannot be saved",async()=>{
+  const persisted={
+    id:"exec_stale_write_fail",taskId:"request-stale-write-fail",agentId:"jora-core",status:"RUNNING",
+    createdAt:new Date(Date.now()-20*60*1000).toISOString(),
+    updatedAt:new Date(Date.now()-20*60*1000).toISOString(),trace:[]
+  };
+  const durableStore={
+    async list(){return [persisted];},async get(){return undefined;},
+    async getByTaskId(id){return id==="request-stale-write-fail"?persisted:undefined;},
+    async finish(){throw new Error("database unavailable");}
+  };
+  const api=new OperatorApi({runtime:{execute:async()=>({status:"COMPLETED"})},executionStore:durableStore,port:0});
+  const address=await api.start();
+  try {
+    const response=await fetch(`http://${address.host}:${address.port}/v1/execute/async/request-stale-write-fail`);
+    assert.equal(response.status,200);
+    const body=await response.json();
+    assert.equal(body.status,"FAILED");
+    assert.match(body.error,/worker is no longer available/i);
+    assert.match(body.persistenceWarning,/database unavailable/i);
+    assert.equal(persisted.status,"FAILED");
+  } finally { await api.stop(); }
+});
