@@ -177,7 +177,7 @@ test("customer artifact lineage does not publish an in-memory record when durabl
 test("customer mission manager awaits persistence and rolls back failed transitions",async()=>{
   const {CustomerMissionManager}=await import("../src/core/customer-control-plane-v2.js");
   const manager=new CustomerMissionManager({store:{write:async()=>{throw new Error("mission store unavailable");}}});
-  const mission=manager.create({tenantId:"t",projectId:"p",objective:"build"});
+  const mission=await manager.createDurable({tenantId:"t",projectId:"p",objective:"build"});
   const originalStatus=mission.status;
   await assert.rejects(manager.transition(mission.id,"RUNNING"),/mission store unavailable/);
   assert.equal(manager.get(mission.id).status,originalStatus);
