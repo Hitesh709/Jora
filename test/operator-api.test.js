@@ -298,3 +298,48 @@ test("operator architecture planning uses the autonomous architect core when wir
     assert.equal(received.context.projectId,"racing-game");
   } finally { await api.stop(); }
 });
+
+
+test("operator api refuses to start async worker when durable execution creation fails",async()=>{
+  let createCalls=0;
+  const durableStore={
+    async create(){createCalls++;throw new Error("database unavailable");}
+  };
+  const api=new OperatorApi({
+    runtime:{execute:async()=>({status:"COMPLETED"})},
+    executionStore:durableStore,
+    port:0
+  });
+  const address=await api.start();
+  try {
+    const response=await fetch(`http://${address.host}:${address.port}/v1/execute/async`,{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({command:"Build a small demo"})
+    });
+    assert.equal(response.status,503);
+    const body=await response.json();
+    assert.equal(body.accepted,false);
+    assert.equal(body.status,"EXECUTION_PERSISTENCE_FAILED");
+    assert.equal(createCalls,1);
+    assert.equal(api.backgroundExecutions.size,0);
+  } finally { await api.stop(); }
+});
+
+test("operator api refuses async start when durable store returns no execution id",async()=>{
+  const api=new OperatorApi({
+    runtime:{execute:async()=>({status:"COMPLETED"})},
+    executionStore:{async create(){return {}; }},
+    port:0
+  });
+  const address=await api.start();
+  try {
+    const response=await fetch(`http://${address.host}:${address.port}/v1/execute/async`,{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({command:"Build a small demo"})
+    });
+    assert.equal(response.status,503);
+    const body=await response.json();
+    assert.equal(body.status,"EXECUTION_PERSISTENCE_FAILED");
+    assert.equal(api.backgroundExecutions.size,0);
+  } finally { await api.stop(); }
+});
