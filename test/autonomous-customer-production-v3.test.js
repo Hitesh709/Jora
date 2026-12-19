@@ -190,3 +190,35 @@ test("customer mission orchestrator rejects malformed mission before state mutat
   assert.deepEqual(result,{accepted:false,status:"INVALID_MISSION"});
   assert.equal(transitions,0);
 });
+
+
+test("customer mission cannot report DELIVERED when durable version persistence fails",async()=>{
+  const transitions=[];
+  const orchestrator=new CustomerMissionOrchestrator({
+    missionManager:{transition:async(id,status,evidence={})=>{transitions.push(status);return {id,status,evidence};}},
+    executionPlatform:{
+      control:async()=>({ready:true}),
+      externalEndToEnd:async()=>({status:"DELIVERED",commit:"rev-456",productionUrl:"https://app.example.test"})
+    },
+    applicationFactory:{
+      createDelivery:async()=>({id:"delivery-durable"}),
+      updateDelivery:async()=>{},
+      recordProductionUrl:async()=>{}
+    },
+    customerControl:{versions:{
+      recordDurable:async()=>{throw new Error("version store unavailable");},
+      record:()=>({id:"legacy-version"})
+    }},
+    productUnderstanding:{understand:async()=>({features:["app"]})},
+    architecturePlanner:{plan:async()=>({plan:{stack:"web"}})},
+    taskDAGGenerator:{generate:async()=>({dag:[]})}
+  });
+  const result=await orchestrator.execute(
+    {id:"durable-failure",tenantId:"t",projectId:"p",objective:"build and deploy"},
+    {context:{delivery:{branch:"candidate",files:[]}}}
+  );
+  assert.equal(result.status,"FAILED");
+  assert.equal(result.evidence.error,"version store unavailable");
+  assert.equal(transitions.at(-1),"FAILED");
+  assert.equal(transitions.includes("DELIVERED"),false);
+});
