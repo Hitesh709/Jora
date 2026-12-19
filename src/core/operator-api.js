@@ -1314,6 +1314,14 @@ export class OperatorApi {
         });
       } catch(error) {
         this.backgroundExecutions.delete(requestId);
+        if(executionId && this.executionStore?.finish) {
+          try {
+            await this.executionStore.finish(executionId,"FAILED",{
+              status:"FAILED",
+              error:"Unable to start async worker: "+(error?.message||String(error))
+            });
+          } catch {}
+        }
         return json(res,500,{requestId,accepted:false,status:"FAILED",error:error.message,provider:"jora",model:"jora"});
       }
 
