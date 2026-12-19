@@ -81,7 +81,7 @@ test("durable project creation and repository attachment roll back on persistenc
   await assert.rejects(()=>projects.createDurable({tenantId:"t1",name:"app"}),/store unavailable/);
   assert.equal(projects.list().length,0);
   fail=false;
-  const project=projects.create({tenantId:"t1",name:"app"});
+  const project=await projects.createDurable({tenantId:"t1",name:"app"});
   fail=true;
   await assert.rejects(()=>projects.attachRepository(project.id,{owner:"o",name:"r"}),/store unavailable/);
   assert.equal(project.repository,null);
