@@ -10,7 +10,7 @@ test("v3.38 customer versions persist",async()=>{
   let saved=null;
   const store={async write(v){saved=v;},async read(){return saved||[];}};
   const registry=new CustomerVersionRegistry({store});
-  registry.record({tenantId:"t",projectId:"p",missionId:"m",revision:"abc",status:"DELIVERED"});
+  await registry.recordDurable({tenantId:"t",projectId:"p",missionId:"m",revision:"abc",status:"DELIVERED"});
   assert.equal(saved[0].revision,"abc");
   const restored=new CustomerVersionRegistry({store});
   await restored.load();
