@@ -135,6 +135,23 @@ export class OperatorApi {
     this.asyncExecutionTimeoutMs=300000;
   }
 
+  _pruneBackgroundExecutions({maxRecords=200,terminalTtlMs=60*60*1000}={}) {
+    const now=Date.now();
+    for(const [id,record] of this.backgroundExecutions) {
+      if(record.status!=="RUNNING" && now-(record.updatedAt||record.startedAt||now)>terminalTtlMs) {
+        this.backgroundExecutions.delete(id);
+      }
+    }
+    if(this.backgroundExecutions.size<=maxRecords) return;
+    const terminal=[...this.backgroundExecutions.entries()]
+      .filter(([,record])=>record.status!=="RUNNING")
+      .sort((a,b)=>(a[1].updatedAt||a[1].startedAt||0)-(b[1].updatedAt||b[1].startedAt||0));
+    while(this.backgroundExecutions.size>maxRecords && terminal.length) {
+      const [id]=terminal.shift();
+      this.backgroundExecutions.delete(id);
+    }
+  }
+
   async _projectContext(context={}) {
     const input=context&&typeof context==="object"?context:{};
     if(!this.projectStateStore?.get) return input;
@@ -1263,6 +1280,7 @@ export class OperatorApi {
         } catch {}
       }
       const record={requestId,executionId,status:"RUNNING",startedAt:Date.now(),updatedAt:Date.now(),provider:"jora",model:"jora",progress:{phase:"QUEUED",message:"Jora task accepted",events:[]}};
+      this._pruneBackgroundExecutions();
       this.backgroundExecutions.set(requestId,record);
       await Promise.resolve(this.executionStore?.append?.(executionId,{type:"EXECUTION_ACCEPTED",status:"RUNNING",phase:"QUEUED",message:"Jora task accepted",taskId:requestId,agentId:"jora-core"})).catch(()=>{});
 
