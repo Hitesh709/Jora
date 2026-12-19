@@ -1277,7 +1277,12 @@ export class OperatorApi {
             input:{command:normalizedCommand,tenantId}
           });
           executionId=execution?.id||null;
-        } catch {}
+          if(!executionId) {
+            return json(res,503,{requestId,accepted:false,status:"EXECUTION_PERSISTENCE_FAILED",error:"Execution store did not return a durable execution id; task was not started"});
+          }
+        } catch(error) {
+          return json(res,503,{requestId,accepted:false,status:"EXECUTION_PERSISTENCE_FAILED",error:"Unable to persist execution before starting task"});
+        }
       }
       const record={requestId,executionId,status:"RUNNING",startedAt:Date.now(),updatedAt:Date.now(),provider:"jora",model:"jora",progress:{phase:"QUEUED",message:"Jora task accepted",events:[]}};
       this._pruneBackgroundExecutions();
