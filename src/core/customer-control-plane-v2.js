@@ -22,7 +22,8 @@ export class ProjectRegistry {
   create({tenantId,name,repository=null,environment="production",workspace=null,metadata={}}={}) {
     if(!tenantId||!name?.trim()) throw new Error("tenantId and project name are required");
     const id="project_"+randomUUID(); const project={id,tenantId,name:name.trim(),repository,environment,workspace,metadata,status:"ACTIVE",createdAt:new Date().toISOString()};
-    this.projects.set(id,project); this.persist(); return project;
+    if(this.store) throw new Error("durable project storage configured; use createDurable()");
+    this.projects.set(id,project); return project;
   }
   async createDurable(input={}) {
     if(!input.tenantId||!input.name?.trim()) throw new Error("tenantId and project name are required");
@@ -40,7 +41,8 @@ export class UsageMeter {
   async load(){this.events=await this.store?.read?.([])||[];return this.events;}
   record({tenantId,projectId,metric,quantity=1,unit="unit",metadata={}}={}) {
     const event={id:"usage_"+randomUUID(),tenantId,projectId,metric,quantity:Number(quantity)||0,unit,metadata,at:new Date().toISOString()};
-    this.events.push(event); this.persist(); return event;
+    if(this.store) throw new Error("durable usage storage configured; use recordDurable()");
+    this.events.push(event); return event;
   }
   async recordDurable(input={}) {
     const event={id:"usage_"+randomUUID(),tenantId:input.tenantId,projectId:input.projectId,metric:input.metric,quantity:Number(input.quantity??1)||0,unit:input.unit||"unit",metadata:input.metadata||{},at:new Date().toISOString()};
@@ -76,7 +78,8 @@ export class CustomerMissionManager {
   create({tenantId,projectId,objective,constraints={}}={}) {
     if(!tenantId||!projectId||!objective?.trim()) throw new Error("tenantId, projectId and objective are required");
     const mission={id:"mission_"+randomUUID(),tenantId,projectId,objective:objective.trim(),constraints,status:"QUEUED",createdAt:new Date().toISOString()};
-    this.missions.set(mission.id,mission); this.persist(); return mission;
+    if(this.store) throw new Error("durable mission storage configured; use createDurable()");
+    this.missions.set(mission.id,mission); return mission;
   }
   async createDurable(input={}) {
     if(!input.tenantId||!input.projectId||!input.objective?.trim()) throw new Error("tenantId, projectId and objective are required");
@@ -112,7 +115,8 @@ export class CustomerVersionRegistry {
   constructor({store=null}={}){this.store=store;this.versions=[];}
   async load(){this.versions=await this.store?.read?.([])||[];return this.list();}
   record({tenantId,projectId,missionId,revision,status="CREATED",metadata={}}={}) {
-    const version={id:"version_"+randomUUID(),tenantId,projectId,missionId,revision,status,metadata,createdAt:new Date().toISOString()};this.versions.push(version);this.persist();return version;
+    if(this.store) throw new Error("durable version storage configured; use recordDurable()");
+    const version={id:"version_"+randomUUID(),tenantId,projectId,missionId,revision,status,metadata,createdAt:new Date().toISOString()};this.versions.push(version);return version;
   }
   async recordDurable(input={}) {
     const version={id:"version_"+randomUUID(),tenantId:input.tenantId,projectId:input.projectId,missionId:input.missionId,revision:input.revision,status:input.status||"CREATED",metadata:input.metadata||{},createdAt:new Date().toISOString()};
