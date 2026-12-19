@@ -1295,6 +1295,9 @@ export class OperatorApi {
       }
 
       child.on("message",message=>{
+        // Cancellation/timeout is terminal: late IPC from a worker must not
+        // resurrect a stopped execution as COMPLETED or overwrite its error.
+        if(record.status!=="RUNNING") return;
         if(message?.type==="progress") {
           const event=message.event||{};
           record.progress=record.progress||{phase:"RUNNING",message:"Jora is working",events:[]};
