@@ -80,6 +80,30 @@ test("operator api restores async execution by request id from durable store",as
 });
 
 
+test("operator api marks stale durable RUNNING execution failed after worker loss",async()=>{
+  const persisted={
+    id:"exec_stale",taskId:"request-stale",agentId:"jora-core",status:"RUNNING",
+    createdAt:new Date(Date.now()-20*60*1000).toISOString(),
+    updatedAt:new Date(Date.now()-20*60*1000).toISOString(),trace:[]
+  };
+  const durableStore={
+    async list(){return [persisted];},async get(){return undefined;},
+    async getByTaskId(id){return id==="request-stale"?persisted:undefined;},
+    async finish(id,status,result){persisted.status=status;persisted.result=result;persisted.updatedAt=new Date().toISOString();return persisted;}
+  };
+  const api=new OperatorApi({runtime:{execute:async()=>({status:"COMPLETED"})},executionStore:durableStore,port:0});
+  const address=await api.start();
+  try {
+    const response=await fetch(`http://${address.host}:${address.port}/v1/execute/async/request-stale`);
+    assert.equal(response.status,200);
+    const body=await response.json();
+    assert.equal(body.status,"FAILED");
+    assert.match(body.error,/worker is no longer available/i);
+    assert.equal(persisted.status,"FAILED");
+  } finally { await api.stop(); }
+});
+
+
 test("operator api persists and restores project memory",async()=>{
   let saved=null;
   const projectStateStore={
