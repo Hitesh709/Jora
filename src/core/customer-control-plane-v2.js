@@ -11,7 +11,7 @@ export class CustomerTenantRegistry {
     this.tenants.set(id,tenant); try { await this.persist(); return tenant; } catch(error) { this.tenants.delete(id); throw error; }
   }
   async get(id){return this.tenants.get(id)||null;}
-  async suspend(id,reason="operator action"){const t=await this.get(id);if(!t)return null;const previous={...t};t.status="SUSPENDED";t.reason=reason;t.updatedAt=new Date().toISOString();try{await this.persist();return t;}catch(error){Object.assign(t,previous);throw error;}}
+  async suspend(id,reason="operator action"){const t=await this.get(id);if(!t)return null;const updated={...t,status:"SUSPENDED",reason,updatedAt:new Date().toISOString()};if(this.store?.updateItemById)await this.store.updateItemById(id,updated);else{Object.assign(t,updated);try{await this.persist();}catch(error){Object.assign(t,{...updated,status:t.status,reason:t.reason,updatedAt:t.updatedAt});throw error;}}Object.assign(t,updated);return t;}
   async persist(){await storeWrite(this.store,[...this.tenants.values()]);}
   list(){return [...this.tenants.values()];}
 }
@@ -31,7 +31,7 @@ export class ProjectRegistry {
     this.projects.set(id,project); try { await this.persist(); return project; } catch(error) { this.projects.delete(id); throw error; }
   }
   get(id){return this.projects.get(id)||null;}
-  async attachRepository(id,repository){const p=this.projects.get(id);if(!p)return null;const previous={...p};p.repository=repository;p.updatedAt=new Date().toISOString();try{await this.persist();return p;}catch(error){Object.assign(p,previous);throw error;}}
+  async attachRepository(id,repository){const p=this.projects.get(id);if(!p)return null;const updated={...p,repository,updatedAt:new Date().toISOString()};if(this.store?.updateItemById)await this.store.updateItemById(id,updated);else{const previous={...p};Object.assign(p,updated);try{await this.persist();}catch(error){Object.assign(p,previous);throw error;}}Object.assign(p,updated);return p;}
   list(tenantId){return [...this.projects.values()].filter(p=>!tenantId||p.tenantId===tenantId);}
   async persist(){await storeWrite(this.store,[...this.projects.values()]);}
 }
@@ -89,10 +89,10 @@ export class CustomerMissionManager {
   }
   async removeDurable(id) {
     const mission=this.missions.get(id); if(!mission)return null;
-    this.missions.delete(id);
-    try { await this.persist(); return mission; } catch(error) { this.missions.set(id,mission); throw error; }
+    if(this.store?.removeItemById)await this.store.removeItemById(id);else{this.missions.delete(id);try{await this.persist();}catch(error){this.missions.set(id,mission);throw error;}}
+    this.missions.delete(id);return mission;
   }
-  async transition(id,status,result=null){const mission=this.missions.get(id);if(!mission)return null;const previous={...mission};mission.status=status;mission.result=result;mission.updatedAt=new Date().toISOString();try{await this.persist();return mission;}catch(error){Object.assign(mission,previous);throw error;}}
+  async transition(id,status,result=null){const mission=this.missions.get(id);if(!mission)return null;const updated={...mission,status,result,updatedAt:new Date().toISOString()};if(this.store?.updateItemById)await this.store.updateItemById(id,updated);else{const previous={...mission};Object.assign(mission,updated);try{await this.persist();}catch(error){Object.assign(mission,previous);throw error;}}Object.assign(mission,updated);return mission;}
   get(id){return this.missions.get(id)||null;}
   list(tenantId){return [...this.missions.values()].filter(m=>!tenantId||m.tenantId===tenantId);}
   async persist(){await storeWrite(this.store,[...this.missions.values()]);}
@@ -107,7 +107,7 @@ export class CustomerWorkspaceRegistry {
     workspace={id:"workspace_"+randomUUID(),tenantId,projectId,path,environment,repository,status:"READY",createdAt:new Date().toISOString()};
     this.workspaces.set(workspace.id,workspace); try { await this.persist(); return workspace; } catch(error) { this.workspaces.delete(workspace.id); throw error; }
   }
-  async removeDurable(id) { const workspace=this.workspaces.get(id); if(!workspace)return null; this.workspaces.delete(id); try{await this.persist();return workspace;}catch(error){this.workspaces.set(id,workspace);throw error;} }
+  async removeDurable(id) { const workspace=this.workspaces.get(id); if(!workspace)return null; if(this.store?.removeItemById)await this.store.removeItemById(id);else{this.workspaces.delete(id);try{await this.persist();}catch(error){this.workspaces.set(id,workspace);throw error;}}this.workspaces.delete(id);return workspace; }
   list({tenantId,projectId}={}){return [...this.workspaces.values()].filter(w=>(!tenantId||w.tenantId===tenantId)&&(!projectId||w.projectId===projectId));}
   async persist(){await storeWrite(this.store,[...this.workspaces.values()]);}
 }
