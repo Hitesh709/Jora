@@ -27,3 +27,5 @@ test("project state initialization is shared across concurrent callers",async()=
 test("project state lookup trims surrounding identifier whitespace",async()=>{let requested;const pool={query:async(sql,p)=>{if(sql.includes("SELECT project_id,state,updated_at")){requested=p[1];return {rows:[]};}return {rows:[]};}};const store=new PostgresProjectStateStore({pool});await store.get(" project name ");assert.equal(requested,projectStateKey("project name"));});
 
 test("project state store close delegates to pool shutdown",async()=>{let ended=0;const s=new PostgresProjectStateStore({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}}});await s.close();assert.equal(ended,1);});
+
+test("project state close is safe when pool has no end method",async()=>{const s=new PostgresProjectStateStore({pool:{query:async()=>({rows:[]})}});await assert.doesNotReject(()=>s.close());});
