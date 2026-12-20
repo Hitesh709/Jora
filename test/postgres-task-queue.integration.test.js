@@ -17,7 +17,7 @@ test("PostgreSQL queue persists jobs and prevents duplicate concurrent claims", 
     const active=claims.filter(Boolean);
     assert.equal(active.length,1,"one queued job must be claimed by only one worker");
     assert.equal(active[0].id,job.id);
-    const done=await queue.complete({id:job.id,workerId:active[0].locked_by,result:{verified:true}});
+    const done=await queue.complete({id:job.id,workerId:active[0].locked_by,leaseToken:active[0].lease_token,result:{verified:true}});
     assert.equal(done.status,"SUCCEEDED");
     assert.deepEqual((await queue.get(job.id)).result,{verified:true});
   } finally {
@@ -32,13 +32,13 @@ test("PostgreSQL queue enforces lease ownership and retries failed jobs", {skip:
   try {
     const job=await queue.enqueue({command:"retry integration",maxAttempts:2,backoffMs:0});
     const first=await queue.claim({workerId:"owner-1"});
-    await assert.rejects(()=>queue.complete({id:job.id,workerId:"wrong-worker"}),/lease is not owned/);
-    const failed=await queue.fail({id:job.id,workerId:"owner-1",error:"temporary",retry:true});
+    await assert.rejects(()=>queue.complete({id:job.id,workerId:"wrong-worker",leaseToken:first.lease_token}),/lease is not owned/);
+    const failed=await queue.fail({id:job.id,workerId:"owner-1",leaseToken:first.lease_token,error:"temporary",retry:true});
     assert.equal(failed.status,"QUEUED");
     const second=await queue.claim({workerId:"owner-2"});
     assert.equal(second.id,job.id);
     assert.equal(second.attempts,2);
-    const dead=await queue.fail({id:job.id,workerId:"owner-2",error:"final",retry:true});
+    const dead=await queue.fail({id:job.id,workerId:"owner-2",leaseToken:second.lease_token,error:"final",retry:true});
     assert.equal(dead.status,"DEAD_LETTER");
     assert.equal((await queue.get(job.id)).status,"DEAD_LETTER");
   } finally {
