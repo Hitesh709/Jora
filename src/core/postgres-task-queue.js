@@ -147,8 +147,10 @@ export class PostgresTaskQueue {
   }
 
   async list({limit=50,status}={}) {
+    if(!Number.isSafeInteger(limit)||limit<1||limit>200)throw new Error("limit must be an integer from 1 to 200");
+    if(status!==undefined&&!['QUEUED','RUNNING','SUCCEEDED','DEAD_LETTER'].includes(status))throw new Error("invalid job status");
     await this.initialize();
-    const safeLimit=Math.min(200,Math.max(1,Number(limit)||50));
+    const safeLimit=limit;
     const params=[this.namespace];
     let sql="SELECT * FROM jora_jobs WHERE namespace=$1";
     if(status){params.push(status);sql+=" AND status=$2";}
