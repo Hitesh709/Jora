@@ -79,3 +79,5 @@ test("lease release trims owner and token credentials",async()=>{const store=new
 test("lease close is safe when pool has no end method",async()=>{const s=new PostgresLeaseStore({pool:{query:async()=>({rows:[]})},ttlMs:1000});await assert.doesNotReject(()=>s.close());});
 
 test("lease initialize can retry after a transient schema failure",async()=>{let calls=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")&&calls++===0)throw new Error("temporary db error");return {rows:[]};}};const s=new PostgresLeaseStore({pool,ttlMs:1000});await assert.rejects(()=>s.initialize(),/temporary db error/);await assert.doesNotReject(()=>s.initialize());assert.equal(s.initialized,true);});
+
+test("lease heartbeat rejects a mismatched token",async()=>{const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});await store.acquire({owner:"worker"});assert.equal(await store.heartbeat({owner:"worker",token:"wrong"}),false);});
