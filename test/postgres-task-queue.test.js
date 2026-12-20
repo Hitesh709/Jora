@@ -79,3 +79,5 @@ test("queue initialize can retry after a transient schema failure",async()=>{let
 test("queue complete rejects expired or mismatched leases",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});await q.claim({workerId:"owner"});await assert.rejects(()=>q.complete({id:j.id,workerId:"other"}),/lease is not owned/);});
 
 test("queue fail rejects expired or mismatched leases",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});await q.claim({workerId:"owner"});await assert.rejects(()=>q.fail({id:j.id,workerId:"other",error:"boom"}),/lease is not owned/);});
+
+test("queue rejects malformed availableAt values before insert",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.enqueue({command:"run",availableAt:"not-a-date"}),/valid date/);});
