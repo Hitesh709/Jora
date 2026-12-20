@@ -23,7 +23,7 @@ function fakePool(){
         if(!row)return {rows:[],rowCount:0};
         row.status="SUCCEEDED";row.result=JSON.parse(p[2]);row.locked_by=null;return {rows:[row],rowCount:1};
       }
-      if(sql.startsWith("UPDATE jora_jobs SET status=$3")){
+      if(sql.startsWith("UPDATE jora_jobs SET")&&sql.includes("status=CASE")){const row=jobs.find(x=>x.id===p[0]&&x.locked_by===p[1]&&x.status==="RUNNING");if(!row)return {rows:[],rowCount:0};row.status=p[2]&&row.attempts<3?"QUEUED":"DEAD_LETTER";row.error=p[3];row.locked_by=null;return {rows:[row],rowCount:1};}\n      if(sql.startsWith("UPDATE jora_jobs SET status=$3")){
         const row=jobs.find(x=>x.id===p[0]&&x.locked_by===p[1]);
         if(!row)return {rows:[],rowCount:0};
         row.status=p[2];row.error=p[3];row.locked_by=null;return {rows:[row],rowCount:1};
