@@ -13,6 +13,8 @@ export class PostgresLeaseStore {
 
   async initialize() {
     if(this.initialized) return;
+    if(this.initializing) return this.initializing;
+    this.initializing=(async()=>{
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS jora_leases (
         namespace TEXT PRIMARY KEY,
@@ -28,6 +30,8 @@ export class PostgresLeaseStore {
       ON jora_leases (expires_at)
     `);
     this.initialized=true;
+    })();
+    try { await this.initializing; } finally { this.initializing=null; }
   }
 
   async acquire({owner,metadata={}}={}) {
