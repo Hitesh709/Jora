@@ -22,3 +22,5 @@ test("execution list rejects invalid limits and status filters",async()=>{const 
 test("execution finish rejects array and primitive result payloads",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});const e=await store.create();await assert.rejects(()=>store.finish(e.id,"FAILED",[]),/result must be an object or null/);await assert.rejects(()=>store.finish(e.id,"FAILED","bad"),/result must be an object or null/);});
 
 test("execution lookup rejects blank identifiers",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});await assert.rejects(()=>store.get(" "),/execution id is required/);await assert.rejects(()=>store.get(null),/execution id is required/);});
+
+test("execution store trims task and agent identifiers",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});const e=await store.create({taskId:"  compile  ",agentId:"  worker  "});assert.equal(e.taskId,"compile");assert.equal(e.agentId,"worker");});
