@@ -7,6 +7,8 @@ export class PostgresExecutionStore {
     if(!Number.isSafeInteger(maxTraceEvents)||maxTraceEvents<1||maxTraceEvents>10000)throw new Error("maxTraceEvents must be an integer from 1 to 10000");
     this.pool=pool; this.namespace=namespace.trim(); this.maxTraceEvents=maxTraceEvents; this.initialized=false;
   }
+  async close() { if (typeof this.pool.end === "function") await this.pool.end(); }
+
   async initialize(){
     if(this.initialized)return;
     if(this.initializing)return this.initializing;
