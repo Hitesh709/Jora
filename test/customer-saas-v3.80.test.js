@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {CustomerApplicationFactoryControlPlane,CustomerArtifactSecurityGate,CustomerProductionUrlRegistry} from "../src/core/customer-application-factory-v3.70.js";
+import {CustomerPlanBillingController} from "../src/core/customer-saas-control-plane-v3.80.js";
 
 test("v3.71-v3.80 customer SaaS control foundation",async()=>{
   const data=[]; const store={async read(){return data;},async write(v){data.splice(0,data.length,...v);}};
