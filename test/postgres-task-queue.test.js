@@ -71,3 +71,5 @@ test("queue initialization is shared across concurrent callers",async()=>{let cr
 test("queue trims job ids for completion, failure and lookup",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});await q.claim({workerId:"w"});assert.equal((await q.get(" "+j.id+" ")).id,j.id);assert.equal((await q.complete({id:" "+j.id+" ",workerId:"w"})).status,"SUCCEEDED");});
 
 test("queue close delegates to pool shutdown",async()=>{let ended=0;const q=new PostgresTaskQueue({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}}});await q.close();assert.equal(ended,1);});
+
+test("queue close is safe when pool has no end method",async()=>{const q=new PostgresTaskQueue({pool:{query:async()=>({rows:[]})}});await assert.doesNotReject(()=>q.close());});
