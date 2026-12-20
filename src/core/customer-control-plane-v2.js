@@ -8,7 +8,7 @@ export class CustomerTenantRegistry {
   async create({name,plan="standard",metadata={}}={}) {
     if(!name?.trim()) throw new Error("tenant name is required");
     const id="tenant_"+randomUUID(); const tenant={id,name:name.trim(),plan,status:"ACTIVE",metadata,createdAt:new Date().toISOString()};
-    this.tenants.set(id,tenant); try { await this.persist(); return tenant; } catch(error) { this.tenants.delete(id); throw error; }
+    try { if(this.store?.appendItem)await this.store.appendItem(tenant);else{this.tenants.set(id,tenant);await this.persist();}this.tenants.set(id,tenant);return tenant;} catch(error) { this.tenants.delete(id); throw error; }
   }
   async get(id){return this.tenants.get(id)||null;}
   async suspend(id,reason="operator action"){const t=await this.get(id);if(!t)return null;const previous={...t};const updated={...t,status:"SUSPENDED",reason,updatedAt:new Date().toISOString()};if(this.store?.updateItemById){const saved=await this.store.updateItemById(id,updated);if(!saved)throw new Error("durable tenant not found: "+id);}else{Object.assign(t,updated);try{await this.persist();}catch(error){Object.assign(t,previous);throw error;}}Object.assign(t,updated);return t;}
@@ -28,7 +28,7 @@ export class ProjectRegistry {
   async createDurable(input={}) {
     if(!input.tenantId||!input.name?.trim()) throw new Error("tenantId and project name are required");
     const id="project_"+randomUUID(); const project={id,tenantId:input.tenantId,name:input.name.trim(),repository:input.repository??null,environment:input.environment||"production",workspace:input.workspace??null,metadata:input.metadata||{},status:"ACTIVE",createdAt:new Date().toISOString()};
-    this.projects.set(id,project); try { await this.persist(); return project; } catch(error) { this.projects.delete(id); throw error; }
+    try { if(this.store?.appendItem)await this.store.appendItem(project);else{this.projects.set(id,project);await this.persist();}this.projects.set(id,project);return project;} catch(error) { this.projects.delete(id); throw error; }
   }
   get(id){return this.projects.get(id)||null;}
   async attachRepository(id,repository){const p=this.projects.get(id);if(!p)return null;const updated={...p,repository,updatedAt:new Date().toISOString()};if(this.store?.updateItemById){const saved=await this.store.updateItemById(id,updated);if(!saved)throw new Error("durable project not found: "+id);}else{const previous={...p};Object.assign(p,updated);try{await this.persist();}catch(error){Object.assign(p,previous);throw error;}}Object.assign(p,updated);return p;}
@@ -84,8 +84,7 @@ export class CustomerMissionManager {
   async createDurable(input={}) {
     if(!input.tenantId||!input.projectId||!input.objective?.trim()) throw new Error("tenantId, projectId and objective are required");
     const mission={id:"mission_"+randomUUID(),tenantId:input.tenantId,projectId:input.projectId,objective:input.objective.trim(),constraints:input.constraints||{},status:"QUEUED",createdAt:new Date().toISOString()};
-    this.missions.set(mission.id,mission);
-    try { await this.persist(); return mission; } catch(error) { this.missions.delete(mission.id); throw error; }
+    try { if(this.store?.appendItem)await this.store.appendItem(mission);else{this.missions.set(mission.id,mission);await this.persist();}this.missions.set(mission.id,mission);return mission; } catch(error) { this.missions.delete(mission.id); throw error; }
   }
   async removeDurable(id) {
     const mission=this.missions.get(id); if(!mission)return null;
@@ -105,7 +104,7 @@ export class CustomerWorkspaceRegistry {
     let workspace=this.list().find(w=>w.tenantId===tenantId&&w.projectId===projectId&&w.environment===environment);
     if(workspace)return workspace;
     workspace={id:"workspace_"+randomUUID(),tenantId,projectId,path,environment,repository,status:"READY",createdAt:new Date().toISOString()};
-    this.workspaces.set(workspace.id,workspace); try { await this.persist(); return workspace; } catch(error) { this.workspaces.delete(workspace.id); throw error; }
+    try { if(this.store?.appendUniqueItem){workspace=await this.store.appendUniqueItem(workspace,["tenantId","projectId","environment"]);}else{this.workspaces.set(workspace.id,workspace);await this.persist();}this.workspaces.set(workspace.id,workspace);return workspace; } catch(error) { this.workspaces.delete(workspace.id); throw error; }
   }
   async removeDurable(id) { const workspace=this.workspaces.get(id); if(!workspace)return null; if(this.store?.removeItemById)await this.store.removeItemById(id);else{this.workspaces.delete(id);try{await this.persist();}catch(error){this.workspaces.set(id,workspace);throw error;}}this.workspaces.delete(id);return workspace; }
   list({tenantId,projectId}={}){return [...this.workspaces.values()].filter(w=>(!tenantId||w.tenantId===tenantId)&&(!projectId||w.projectId===projectId));}
