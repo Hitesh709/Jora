@@ -27,7 +27,7 @@ test("PostgreSQL queue persists jobs and prevents duplicate concurrent claims", 
 });
 
 test("PostgreSQL queue enforces lease ownership and retries failed jobs", {skip:!connectionString}, async()=>{
-  const namespace="ci_"+crypto.randomUUID();
+  const namespace="ci_"+randomUUID();
   const queue=await createPostgresTaskQueue({connectionString,namespace,leaseMs:5000,maxConnections:4});
   try {
     const job=await queue.enqueue({command:"retry integration",maxAttempts:2,backoffMs:0});
@@ -54,6 +54,6 @@ test("PostgreSQL expired worker lease is recovered with bounded retry", {skip:!c
 
 test("PostgreSQL execution records remain tenant scoped", {skip:!connectionString}, async()=>{const namespace="ci_"+randomUUID();const a=new PostgresExecutionStore({pool:new Pool({connectionString,max:2}),namespace:namespace+"_a"});const bPool=new Pool({connectionString,max:2});const b=new PostgresExecutionStore({pool:bPool,namespace:namespace+"_b"});try{const e=await a.create({taskId:"scoped"});assert.equal(await b.get(e.id),undefined);assert.equal((await a.get(e.id)).taskId,"scoped");}finally{await a.pool.query("DELETE FROM jora_executions WHERE namespace LIKE $1",[namespace+"%"]);await a.close();await b.close();}});
 
-test("PostgreSQL execution trace keeps newest events in chronological order", {skip:!connectionString}, async()=>{const namespace="ci_"+randomUUID();const pool=new (await import("pg")).Pool({connectionString,max:2});const store=new PostgresExecutionStore({pool,namespace,maxTraceEvents:2});try{const e=await store.create();await store.append(e.id,{seq:1});await store.append(e.id,{seq:2});await store.append(e.id,{seq:3});assert.deepEqual((await store.get(e.id)).trace,[{seq:2},{seq:3}]);}finally{await pool.query("DELETE FROM jora_executions WHERE namespace=$1",[namespace]);await store.close();}});
+test("PostgreSQL execution trace keeps newest events in chronological order", {skip:!connectionString}, async()=>{const namespace="ci_"+randomUUID();const pool=new Pool({connectionString,max:2});const store=new PostgresExecutionStore({pool,namespace,maxTraceEvents:2});try{const e=await store.create();await store.append(e.id,{seq:1});await store.append(e.id,{seq:2});await store.append(e.id,{seq:3});assert.deepEqual((await store.get(e.id)).trace,[{seq:2},{seq:3}]);}finally{await pool.query("DELETE FROM jora_executions WHERE namespace=$1",[namespace]);await store.close();}});
 
 test("PostgreSQL project state retention is namespace scoped", {skip:!connectionString}, async()=>{const namespace="ci_"+randomUUID();const pool=new (await import("pg")).Pool({connectionString,max:2});const store=new PostgresProjectStateStore({pool,namespace,maxRecords:20});try{for(let i=0;i<22;i++)await store.save("project-"+i,{project:"project-"+i,status:"active"});assert.equal((await store.list({limit:50})).length,20);assert.equal(await store.get("project-0"),undefined);}finally{await pool.query("DELETE FROM jora_project_states WHERE namespace=$1",[namespace]);await store.close();}});
