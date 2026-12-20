@@ -106,11 +106,14 @@ export class PostgresTaskQueue {
   }
 
   async complete({id,workerId,result=null}={}) {
+    if(typeof id!=="string"||!id.trim())throw new Error("job id is required");
+    if(typeof workerId!=="string"||!workerId.trim())throw new Error("workerId must be a non-empty string");
+    if(result!==null&&(typeof result!=="object"||Array.isArray(result)))throw new Error("result must be an object or null");
     await this.initialize();
     const r=await this.pool.query(
       `UPDATE jora_jobs SET status='SUCCEEDED',result=$3::jsonb,error=NULL,
        locked_by=NULL,locked_until=NULL,finished_at=NOW(),updated_at=NOW()
-       WHERE id=$1 AND namespace=$4 AND locked_by=$2 AND status='RUNNING' RETURNING *`,
+       WHERE id=$1 AND namespace=$4 AND locked_by=$2 AND status='RUNNING' AND locked_until>NOW() RETURNING *`,
       [id,workerId,JSON.stringify(result),this.namespace]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
@@ -118,6 +121,10 @@ export class PostgresTaskQueue {
   }
 
   async fail({id,workerId,error,retry=true}={}) {
+    if(typeof id!=="string"||!id.trim())throw new Error("job id is required");
+    if(typeof workerId!=="string"||!workerId.trim())throw new Error("workerId must be a non-empty string");
+    if(typeof retry!=="boolean")throw new Error("retry must be a boolean");
+    if(error!==undefined&&typeof error!=="string")throw new Error("error must be a string");
     await this.initialize();
     const r=await this.pool.query(
       `UPDATE jora_jobs SET
@@ -126,7 +133,7 @@ export class PostgresTaskQueue {
        available_at=CASE WHEN $3 AND attempts < max_attempts THEN NOW() + (backoff_ms * POWER(2,GREATEST(attempts-1,0)) * INTERVAL '1 millisecond') ELSE available_at END,
        finished_at=CASE WHEN $3 AND attempts < max_attempts THEN NULL ELSE NOW() END,
        updated_at=NOW()
-       WHERE id=$1 AND namespace=$5 AND locked_by=$2 AND status='RUNNING' RETURNING *`,
+       WHERE id=$1 AND namespace=$5 AND locked_by=$2 AND status='RUNNING' AND locked_until>NOW() RETURNING *`,
       [id,workerId,retry,error??"job failed",this.namespace]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
