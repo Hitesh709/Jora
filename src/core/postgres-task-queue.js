@@ -118,7 +118,7 @@ export class PostgresTaskQueue {
       `UPDATE jora_jobs SET status='SUCCEEDED',result=$3::jsonb,error=NULL,
        locked_by=NULL,locked_until=NULL,finished_at=NOW(),updated_at=NOW()
        WHERE id=$1 AND namespace=$4 AND locked_by=$2 AND status='RUNNING' AND locked_until>NOW() RETURNING *`,
-      [id,workerId.trim(),JSON.stringify(result),this.namespace]
+      [id.trim(),workerId.trim(),JSON.stringify(result),this.namespace]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
     return r.rows[0];
@@ -138,7 +138,7 @@ export class PostgresTaskQueue {
        finished_at=CASE WHEN $3 AND attempts < max_attempts THEN NULL ELSE NOW() END,
        updated_at=NOW()
        WHERE id=$1 AND namespace=$5 AND locked_by=$2 AND status='RUNNING' AND locked_until>NOW() RETURNING *`,
-      [id,workerId.trim(),retry,error??"job failed",this.namespace]
+      [id.trim(),workerId.trim(),retry,error??"job failed",this.namespace]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
     return r.rows[0];
@@ -147,7 +147,7 @@ export class PostgresTaskQueue {
   async get(id) {
     if(typeof id!=="string"||!id.trim())throw new Error("job id must be a non-empty string");
     await this.initialize();
-    const r=await this.pool.query("SELECT * FROM jora_jobs WHERE namespace=$1 AND id=$2",[this.namespace,id]);
+    const r=await this.pool.query("SELECT * FROM jora_jobs WHERE namespace=$1 AND id=$2",[this.namespace,id.trim()]);
     return r.rows[0]??null;
   }
 
