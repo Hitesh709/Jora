@@ -50,6 +50,7 @@ export class PostgresExecutionStore {
     if(!r.rows.length)throw new Error("Unknown execution: "+id); return this._map(r.rows[0]);
   }
   async get(id){
+    if(typeof id!=="string"||!id.trim())throw new Error("execution id is required");
     await this.initialize(); const r=await this.pool.query("SELECT * FROM jora_executions WHERE namespace=$1 AND id=$2",[this.namespace,id]);
     return r.rows[0]?this._map(r.rows[0]):undefined;
   }
