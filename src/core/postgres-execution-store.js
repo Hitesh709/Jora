@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 export class PostgresExecutionStore {
   constructor({pool,namespace="jora",maxTraceEvents=500}={}) {
     if(!pool?.query) throw new Error("pool with query() is required");
+    if(typeof namespace!=="string"||!namespace.trim())throw new Error("namespace must be a non-empty string");
+    if(!Number.isSafeInteger(maxTraceEvents)||maxTraceEvents<1||maxTraceEvents>10000)throw new Error("maxTraceEvents must be an integer from 1 to 10000");
     this.pool=pool; this.namespace=namespace; this.maxTraceEvents=maxTraceEvents; this.initialized=false;
   }
   async initialize(){
@@ -34,9 +36,10 @@ export class PostgresExecutionStore {
     if(!r.rows.length)throw new Error("Unknown execution: "+id); return this._map(r.rows[0]);
   }
   async finish(id,status,result=null){
+    if(typeof status!=="string"||!["SUCCEEDED","FAILED","CANCELLED","PROMOTED","BLOCKED"].includes(status))throw new Error("invalid terminal execution status");
     await this.initialize();
     const r=await this.pool.query(`UPDATE jora_executions SET status=$3,result=$4::jsonb,updated_at=NOW()
-      WHERE id=$1 AND namespace=$2 RETURNING *`,[id,this.namespace,status,JSON.stringify(result)]);
+      WHERE id=$1 AND namespace=$2 AND status='RUNNING' RETURNING *`,[id,this.namespace,status,JSON.stringify(result)]);
     if(!r.rows.length)throw new Error("Unknown execution: "+id); return this._map(r.rows[0]);
   }
   async get(id){
