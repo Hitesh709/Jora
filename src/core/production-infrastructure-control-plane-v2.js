@@ -5,6 +5,19 @@ export class StartupConfigValidator {
     const missing=required.filter(key=>key.split(".").reduce((v,k)=>v?.[k],config)==null);
     const api=config.api||{};
     if(api.enabled && !["127.0.0.1","localhost","::1"].includes(api.host) && !api.authToken && !api.accessTokens) missing.push("api.auth");
+    const distributed=config.distributed||{};
+    if(distributed.enabled&&!distributed.databaseUrl) missing.push("distributed.databaseUrl");
+    const deployment=config.deployment||{};
+    if(deployment.enabled){
+      const production=deployment.production||deployment;
+      if(!production.webhookUrl) missing.push("deployment.production.webhookUrl");
+      if(!production.healthUrl) missing.push("deployment.production.healthUrl");
+      const staging=deployment.staging||{};
+      if(staging.enabled){
+        if(!staging.webhookUrl) missing.push("deployment.staging.webhookUrl");
+        if(!staging.healthUrl) missing.push("deployment.staging.healthUrl");
+      }
+    }
     return {valid:missing.length===0,missing:[...new Set(missing)]};
   }
 }
@@ -36,7 +49,7 @@ export class GracefulShutdownCoordinator {
     if(this.shuttingDown)return {status:"ALREADY_SHUTTING_DOWN"};
     this.shuttingDown=true; const results=[];
     for(const hook of this.hooks) {
-      try { await Promise.race([Promise.resolve().then(()=>hook.fn(reason)),new Promise((_,reject)=>setTimeout(()=>reject(new Error("shutdown timeout")),this.timeoutMs))]);results.push({name:hook.name,status:"STOPPED"}); }
+      try { await Promise.race([Promise.resolve().then(()=>hook.fn(reason)),new Promise((_,reject)=>setTimeout(()=>reject(new Error("shutdown timeout")),this.timeoutMs)]);results.push({name:hook.name,status:"STOPPED"}); }
       catch(error){results.push({name:hook.name,status:"FAILED",error:error.message});}
     }
     return {status:"SHUTDOWN_COMPLETE",reason,results};
@@ -83,11 +96,6 @@ export class ProductionInfrastructureControlPlane {
   constructor({validator=new StartupConfigValidator(),readiness=null,liveness=new LivenessProbe(),shutdown=null,context=new RequestContextManager(),dependencies=null,recovery=null,resources=null,configSnapshot=null}={}) {
     this.version="2.70.0";this.validator=validator;this.readiness=readiness||new ReadinessProbe();this.liveness=liveness;this.shutdown=shutdown||new GracefulShutdownCoordinator();this.context=context;this.dependencies=dependencies||new DependencyHealthRegistry();this.recovery=recovery;this.resources=resources||new RuntimeResourceGuard();this.configSnapshot=configSnapshot||new RuntimeConfigSnapshot();
   }
-  async ready(ctx={}){const dependencies=await this.dependencies.check(ctx);const readiness=await this.readiness.check({...ctx,dependencies});return {...readiness,dependencies};}
-  live(){return this.liveness.status();}
-  request(input={}){return this.context.create(input);}
-  acquire(){return this.resources.acquire();}
-  release(){return this.resources.release();}
-  async recover(){return this.recovery?.scan?.()||{status:"NO_RECOVERY_SCANNER"};}
-  status(){return {version:this.version,capabilities:{startupValidation:true,readiness:true,liveness:true,gracefulShutdown:true,requestContext:true,dependencyHealth:true,durableStateRecovery:true,resourceGuard:true,configSnapshot:true},live:this.live(),resources:this.resources.status(),config:this.configSnapshot.summary()};}
+  async ready(ctx={}){const dependencies=await this.dependencies.check(ctx);const readiness=await this.readiness.check({...ctx,dependencies});return {ready:dependencies.healthy&&readiness.ready,dependencies,readiness};}
+  status(){return {version:this.version,capabilities:{readiness:true,liveness:true,gracefulShutdown:true,dependencyHealth:true,recovery:true,resourceGuard:true}};}
 }
