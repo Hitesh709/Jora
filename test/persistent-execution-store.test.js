@@ -31,9 +31,12 @@ test("PersistentExecutionStore restores an execution by request task id",async()
   const file=join(dir,"executions.json");
   const store=new PersistentExecutionStore({store:new JsonStore({file}),maxRecords:10});
   const created=await store.create({taskId:"request-42",agentId:"jora-master",input:{command:"Build a racing game"}});
-  await store.finish(created.id,"COMPLETED",{status:"COMPLETED",version:"v1"});
+  await store.finish(created.id,"SUCCEEDED",{status:"SUCCEEDED",version:"v1"});
   const restored=await store.getByTaskId("request-42");
   assert.equal(restored?.id,created.id);
   assert.equal(restored?.taskId,"request-42");
-  assert.equal(restored?.status,"COMPLETED");
+  assert.equal(restored?.status,"SUCCEEDED");
 });
+
+
+test("PersistentExecutionStore accepts only terminal statuses and cannot overwrite them",async()=>{const dir=await mkdtemp(join(tmpdir(),"jora-execution-terminal-"));const store=new PersistentExecutionStore({store:new JsonStore({file:join(dir,"executions.json")})});const e=await store.create({taskId:"t",agentId:"a",input:{}});await assert.rejects(()=>store.finish(e.id,"RUNNING"),/invalid terminal execution status/);await store.finish(e.id,"SUCCEEDED",{ok:true});await assert.rejects(()=>store.finish(e.id,"FAILED",{ok:false}),/already terminal/);assert.equal((await store.get(e.id)).status,"SUCCEEDED");});
