@@ -52,7 +52,6 @@ export class PersistentExecutionStore {
   }
 
   async create(input) {
-    const db=await this._read();
     const id="exec_"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
     const record={
       id,
@@ -64,8 +63,12 @@ export class PersistentExecutionStore {
       createdAt:new Date().toISOString(),
       updatedAt:new Date().toISOString()
     };
-    db.executions.push(record);
-    await this._write(db);
+    await this.store.mutate({executions:[]},db=>{
+      db.executions=Array.isArray(db.executions)?db.executions:[];
+      db.executions.push(record);
+      db.executions=db.executions.slice(-this.maxRecords);
+      return db;
+    });
     return structuredClone(record);
   }
 
@@ -77,20 +80,26 @@ export class PersistentExecutionStore {
   }
 
   async finish(id,status,result=null) {
+    if(!["SUCCEEDED","FAILED","CANCELLED","PROMOTED","BLOCKED"].includes(status))throw new Error("invalid terminal execution status");
     return this.update(id,r=>{
+      if(r.status!=="RUNNING")throw new Error("Execution is already terminal: "+r.status);
       r.status=status;
       r.result=compactResult(result);
     });
   }
 
   async update(id,fn) {
-    const db=await this._read();
-    const r=db.executions.find(x=>x.id===id);
-    if(!r) throw new Error("Unknown execution: "+id);
-    fn(r);
-    r.updatedAt=new Date().toISOString();
-    await this._write(db);
-    return structuredClone(r);
+    let updated;
+    await this.store.mutate({executions:[]},db=>{
+      db.executions=Array.isArray(db.executions)?db.executions.slice(-this.maxRecords):[];
+      const r=db.executions.find(x=>x.id===id);
+      if(!r) throw new Error("Unknown execution: "+id);
+      fn(r);
+      r.updatedAt=new Date().toISOString();
+      updated=structuredClone(r);
+      return db;
+    });
+    return updated;
   }
 
   async get(id) {
