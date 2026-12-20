@@ -17,6 +17,8 @@ export class PostgresProjectStateStore {
 
   async initialize() {
     if(this.initialized) return;
+    if(this.initializing) return this.initializing;
+    this.initializing=(async()=>{
     await this.pool.query(`CREATE TABLE IF NOT EXISTS jora_project_states (
       namespace TEXT NOT NULL,
       project_id TEXT NOT NULL,
@@ -26,6 +28,8 @@ export class PostgresProjectStateStore {
     )`);
     await this.pool.query("CREATE INDEX IF NOT EXISTS jora_project_states_updated_idx ON jora_project_states(namespace, updated_at DESC)");
     this.initialized=true;
+    })();
+    try { await this.initializing; } finally { this.initializing=null; }
   }
 
   async get(projectId) {
