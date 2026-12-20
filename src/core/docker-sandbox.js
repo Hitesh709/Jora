@@ -1,4 +1,5 @@
 import {CommandRunner} from "./command-runner.js";
+const requireAbsolutePath=path=>path.startsWith("/")||/^[A-Za-z]:\\\\/.test(path);
 
 export class DockerSandbox {
   constructor({runner=new CommandRunner(),image="node:20-bookworm-slim",memory="1g",cpus="2",pidsLimit=256,network="none"}={}) {
@@ -11,6 +12,9 @@ export class DockerSandbox {
   }
 
   buildArgs({cwd,command="npm",commandArgs=[],detach=false,ports=[],network=this.network}={}) {
+    if(!cwd||typeof cwd!=="string"||!requireAbsolutePath(cwd))throw new Error("absolute sandbox cwd is required");
+    if(typeof command!=="string"||!command.trim()||!Array.isArray(commandArgs)||commandArgs.some(arg=>typeof arg!=="string"))throw new Error("command and string commandArgs are required");
+    if(!Array.isArray(ports)||ports.some(port=>!Number.isInteger(Number(port))||Number(port)<1||Number(port)>65535))throw new Error("ports must be integers between 1 and 65535");
     return [
       "run","--rm",
       ...(detach?["-d"]:[]),
