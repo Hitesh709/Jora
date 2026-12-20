@@ -6,7 +6,7 @@ export class PostgresLeaseStore {
     if(typeof namespace!=="string"||!namespace.trim()) throw new Error("namespace must be a non-empty string");
     if(!Number.isSafeInteger(ttlMs)||ttlMs<1000||ttlMs>86400000)throw new Error("ttlMs must be an integer from 1000 to 86400000");
     this.pool=pool;
-    this.namespace=namespace;
+    this.namespace=namespace.trim();
     this.ttlMs=ttlMs;
     this.initialized=false;
   }
