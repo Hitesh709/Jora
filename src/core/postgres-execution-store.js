@@ -41,7 +41,7 @@ export class PostgresExecutionStore {
         SELECT value FROM jsonb_array_elements(trace || $3::jsonb) WITH ORDINALITY AS x(value,ord)
         ORDER BY ord DESC LIMIT $4) kept),updated_at=NOW()
       WHERE id=$1 AND namespace=$2 RETURNING *`,
-      [id,this.namespace,JSON.stringify([event]),this.maxTraceEvents]);
+      [id.trim(),this.namespace,JSON.stringify([event]),this.maxTraceEvents]);
     if(!r.rows.length)throw new Error("Unknown execution: "+id); return this._map(r.rows[0]);
   }
   async finish(id,status,result=null){
@@ -50,12 +50,12 @@ export class PostgresExecutionStore {
     if(result!==null&&(!result||typeof result!=="object"||Array.isArray(result)))throw new Error("result must be an object or null");
     await this.initialize();
     const r=await this.pool.query(`UPDATE jora_executions SET status=$3,result=$4::jsonb,updated_at=NOW()
-      WHERE id=$1 AND namespace=$2 AND status='RUNNING' RETURNING *`,[id,this.namespace,status,JSON.stringify(result)]);
+      WHERE id=$1 AND namespace=$2 AND status='RUNNING' RETURNING *`,[id.trim(),this.namespace,status,JSON.stringify(result)]);
     if(!r.rows.length)throw new Error("Unknown execution: "+id); return this._map(r.rows[0]);
   }
   async get(id){
     if(typeof id!=="string"||!id.trim())throw new Error("execution id is required");
-    await this.initialize(); const r=await this.pool.query("SELECT * FROM jora_executions WHERE namespace=$1 AND id=$2",[this.namespace,id]);
+    await this.initialize(); const r=await this.pool.query("SELECT * FROM jora_executions WHERE namespace=$1 AND id=$2",[this.namespace,id.trim()]);
     return r.rows[0]?this._map(r.rows[0]):undefined;
   }
   async list({limit=100,status}={}){
