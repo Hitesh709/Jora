@@ -13,6 +13,11 @@ export class DurableWorker {
   }={}) {
     if(!cycle) throw new Error("cycle is required");
     if(!store?.read || !store?.write) throw new Error("store with read/write is required");
+    if(!Number.isSafeInteger(intervalMs)||intervalMs<1) throw new Error("intervalMs must be a positive integer");
+    if(!Number.isSafeInteger(heartbeatMs)||heartbeatMs<1) throw new Error("heartbeatMs must be a positive integer");
+    if(!Number.isSafeInteger(staleAfterMs)||staleAfterMs<1) throw new Error("staleAfterMs must be a positive integer");
+    if(maxCycles!==Infinity&&(!Number.isSafeInteger(maxCycles)||maxCycles<1)) throw new Error("maxCycles must be a positive integer or Infinity");
+    if(typeof workerId!=="string"||!workerId.trim()) throw new Error("workerId must be a non-empty string");
     this.cycle=cycle;
     this.store=store;
     this.intervalMs=intervalMs;
