@@ -77,4 +77,35 @@ export class PostgresSchemaRegistry {
     }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error;}
     finally{if(release)client.release();}
   }
+  async rollbackTo(targetVersion,migrations=[]){
+    if(!Number.isSafeInteger(targetVersion)||targetVersion<0)throw new Error("targetVersion must be a non-negative integer");
+    if(!Array.isArray(migrations))throw new Error("migrations must be an array");
+    const byVersion=new Map();
+    for(const m of migrations){
+      if(!Number.isSafeInteger(m?.version)||m.version<1||typeof m.name!=="string"||typeof m.checksum!=="string"||typeof m.down!=="function")
+        throw new Error("rollback requires version, name, checksum and down(client)");
+      if(byVersion.has(m.version))throw new Error("duplicate migration version: "+m.version);
+      byVersion.set(m.version,m);
+    }
+    await this.initialize();
+    const client=this.pool.connect?await this.pool.connect():this.pool;
+    const release=client!==this.pool&&typeof client.release==="function";
+    try{
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[this.namespace+":jora-schema-migrations"]);
+      const r=await client.query("SELECT version,migration_name,checksum FROM jora_schema_versions WHERE namespace=$1 AND version>$2 ORDER BY version DESC",[this.namespace,targetVersion]);
+      for(const applied of r.rows){
+        const m=byVersion.get(applied.version);
+        if(!m||m.name!==applied.migration_name||m.checksum!==applied.checksum)
+          throw new Error("rollback migration definition mismatch at version "+applied.version);
+        await m.down(client);
+        await client.query("DELETE FROM jora_schema_versions WHERE namespace=$1 AND version=$2",[this.namespace,applied.version]);
+      }
+      const remaining=await client.query("SELECT COALESCE(MAX(version),0)::int AS version FROM jora_schema_versions WHERE namespace=$1",[this.namespace]);
+      await client.query("COMMIT");
+      return {version:remaining.rows[0].version,rolledBack:r.rows.map(x=>x.migration_name)};
+    }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error;}
+    finally{if(release)client.release();}
+  }
+
 }
