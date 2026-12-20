@@ -58,4 +58,26 @@ export class JsonStore {
   async write(value){
     return withFileLock(this.file,()=>this._writeUnlocked(value));
   }
+
+  // Serialize read-modify-write operations so callers cannot overwrite each
+  // other's updates when multiple store instances share one path.
+  async mutate(defaultValue,mutator){
+    if(typeof mutator!=="function")throw new Error("mutator must be a function");
+    return withFileLock(this.file,async()=>{
+      let current;
+      try{current=JSON.parse(await readFile(this.file,"utf8"));}
+      catch(error){
+        if(error.code==="ENOENT")current=structuredClone(defaultValue);
+        else if(isJsonSyntaxError(error)){
+          const corruptFile=`${this.file}.corrupt-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
+          try{await rename(this.file,corruptFile);}catch(renameError){if(renameError.code!=="ENOENT")throw renameError;}
+          current=structuredClone(defaultValue);
+        }else throw error;
+      }
+      const next=await mutator(current);
+      const value=next===undefined?current:next;
+      await this._writeUnlocked(value);
+      return value;
+    });
+  }
 }
