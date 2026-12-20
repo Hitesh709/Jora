@@ -207,3 +207,47 @@ test("durable worker keeps the command and attempt metadata on a fresh job",asyn
   assert.equal(state.job.attempts,1);
   assert.equal(state.worker.id,"named-worker");
 });
+
+
+test("durable worker rejects a non-function cycle callback",()=>{
+  assert.throws(()=>new DurableWorker({store:memoryStore(undefined),cycle:"not callable"}),/cycle must be a function/);
+});
+
+test("durable worker rejects a store without a read function",()=>{
+  assert.throws(()=>new DurableWorker({store:{write:async()=>{}},cycle:async()=>{}}),/store with read\/write functions is required/);
+});
+
+test("durable worker rejects a store without a write function",()=>{
+  assert.throws(()=>new DurableWorker({store:{read:async()=>{}},cycle:async()=>{}}),/store with read\/write functions is required/);
+});
+
+test("durable worker rejects lease adapter missing acquire",()=>{
+  assert.throws(()=>new DurableWorker({store:memoryStore(undefined),cycle:async()=>{},leaseStore:{heartbeat:async()=>true,release:async()=>{}}}),/leaseStore must implement acquire, heartbeat and release/);
+});
+
+test("durable worker rejects lease adapter missing heartbeat",()=>{
+  assert.throws(()=>new DurableWorker({store:memoryStore(undefined),cycle:async()=>{},leaseStore:{acquire:async()=>({token:"x"}),release:async()=>{}}}),/leaseStore must implement acquire, heartbeat and release/);
+});
+
+test("durable worker rejects lease adapter missing release",()=>{
+  assert.throws(()=>new DurableWorker({store:memoryStore(undefined),cycle:async()=>{},leaseStore:{acquire:async()=>({token:"x"}),heartbeat:async()=>true}}),/leaseStore must implement acquire, heartbeat and release/);
+});
+
+test("durable worker rejects queue adapter missing claim",()=>{
+  assert.throws(()=>new DurableWorker({store:memoryStore(undefined),cycle:async()=>{},queueStore:{complete:async()=>{},fail:async()=>{}}}),/queueStore must implement claim, complete and fail/);
+});
+
+test("durable worker rejects queue adapter missing complete",()=>{
+  assert.throws(()=>new DurableWorker({store:memoryStore(undefined),cycle:async()=>{},queueStore:{claim:async()=>null,fail:async()=>{}}}),/queueStore must implement claim, complete and fail/);
+});
+
+test("durable worker rejects queue adapter missing fail",()=>{
+  assert.throws(()=>new DurableWorker({store:memoryStore(undefined),cycle:async()=>{},queueStore:{claim:async()=>null,complete:async()=>{}}}),/queueStore must implement claim, complete and fail/);
+});
+
+test("durable worker accepts complete lease and queue adapter contracts",()=>{
+  const store=memoryStore(undefined);
+  const leaseStore={acquire:async()=>({token:"x"}),heartbeat:async()=>true,release:async()=>{}};
+  const queueStore={claim:async()=>null,complete:async()=>{},fail:async()=>{}};
+  assert.doesNotThrow(()=>new DurableWorker({store,cycle:async()=>{},leaseStore,queueStore}));
+});
