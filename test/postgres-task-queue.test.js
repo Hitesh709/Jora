@@ -63,3 +63,5 @@ test("queue lookup rejects blank or non-string job identifiers",async()=>{const 
 test("queue trims namespace whitespace after validating it",()=>{const q=new PostgresTaskQueue({pool:fakePool(),namespace:"  tenant-a  "});assert.equal(q.namespace,"tenant-a");});
 
 test("queue trims command whitespace before storing",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"  run build  "});assert.equal(j.command,"run build");});
+
+test("queue trims worker identifiers consistently",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});const claimed=await q.claim({workerId:"  worker-a  "});assert.equal(claimed.locked_by,"worker-a");const done=await q.complete({id:j.id,workerId:"worker-a",result:{ok:true}});assert.equal(done.status,"SUCCEEDED");});
