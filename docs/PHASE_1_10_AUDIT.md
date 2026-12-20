@@ -70,3 +70,15 @@ Presence of components is not proof every path is wired together. The project’
 ## Readiness verdict
 
 **Not certified production-ready.** Jora has broad architecture and many substantial runtime components; current evidence supports an advanced prototype / integration-stage platform with CI-green main, not a fully verified autonomous production software factory. Production readiness requires real provider + Neon + hardened isolated runner + deployment adapters, end-to-end tests, and security/operational evidence.
+
+
+## 2026-12-20 follow-up execution addendum
+
+This addendum tracks post-baseline repository changes; it does not upgrade production readiness without real integration evidence.
+
+- Promotion evidence validator in `src/core/jora-runtime.js` now requires a promoted delivery cycle, explicit passing security evidence, promotion status, a candidate, and affirmative CI evidence (`ci.passed === true`). Missing CI evidence blocks promotion with `MISSING_CI_EVIDENCE`; failed CI blocks with `CI_EVIDENCE_FAILED`.
+- Regression coverage in `test/jora-runtime-delivery-gates.test.js` rejects bare promotion status, failed security, missing candidate, failed CI and absent CI evidence, and accepts a fully evidenced promotion fixture.
+- Startup configuration validation in `src/core/production-infrastructure-control-plane-v2.js` now rejects whitespace-only API auth tokens/access-token configuration when the operator API is bound to a non-loopback host. Added regression coverage for blank and nonblank credentials.
+- GitHub Actions run 1577 for commit `6a2904ec334a1d5b1df8c6cadcfd0e8426011e64`: **SUCCESS**. Runs 1578/1579 are triggered by the subsequent API credential hardening and test commits and must be checked for final result before calling this addendum fully CI-verified.
+
+Remaining high-impact items are unchanged: mandatory specialist review/quorum wired into every delivery, durable shared artifact and all production-critical state in Neon, end-to-end real provider + isolated runner acceptance, recovery/tenant integrity under restart, and live Vercel/deployment evidence. These remain integration work, not completed claims.
