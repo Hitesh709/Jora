@@ -162,11 +162,18 @@ export class PostgresTaskQueue {
 
   async recoverExpired() {
     await this.initialize();
+    // Expired workers consume an attempt too; dead-letter exhausted jobs instead
+    // of allowing a crashed worker to cause an infinite retry loop.
     const r=await this.pool.query(
-      `UPDATE jora_jobs SET status='QUEUED',locked_by=NULL,locked_until=NULL,
-       available_at=NOW(),updated_at=NOW()
+      `UPDATE jora_jobs SET
+       status=CASE WHEN attempts >= max_attempts THEN 'DEAD_LETTER' ELSE 'QUEUED' END,
+       locked_by=NULL,locked_until=NULL,
+       available_at=CASE WHEN attempts >= max_attempts THEN available_at
+         ELSE NOW() + (backoff_ms * POWER(2,GREATEST(attempts-1,0)) * INTERVAL '1 millisecond') END,
+       finished_at=CASE WHEN attempts >= max_attempts THEN NOW() ELSE NULL END,
+       updated_at=NOW()
        WHERE namespace=$1 AND status='RUNNING' AND locked_until<NOW()
-       RETURNING id`,[this.namespace]
+       RETURNING id,status`,[this.namespace]
     );
     return r.rowCount;
   }
