@@ -5,7 +5,7 @@ export class PostgresExecutionStore {
     if(!pool?.query) throw new Error("pool with query() is required");
     if(typeof namespace!=="string"||!namespace.trim())throw new Error("namespace must be a non-empty string");
     if(!Number.isSafeInteger(maxTraceEvents)||maxTraceEvents<1||maxTraceEvents>10000)throw new Error("maxTraceEvents must be an integer from 1 to 10000");
-    this.pool=pool; this.namespace=namespace; this.maxTraceEvents=maxTraceEvents; this.initialized=false;
+    this.pool=pool; this.namespace=namespace.trim(); this.maxTraceEvents=maxTraceEvents; this.initialized=false;
   }
   async initialize(){
     if(this.initialized)return;
