@@ -30,3 +30,5 @@ test("execution store trims identifiers on append, finish and get",async()=>{con
 test("execution store close delegates to pool shutdown",async()=>{let ended=0;const s=new PostgresExecutionStore({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}}});await s.close();assert.equal(ended,1);});
 
 test("execution close is safe when pool has no end method",async()=>{const s=new PostgresExecutionStore({pool:{query:async()=>({rows:[]})}});await assert.doesNotReject(()=>s.close());});
+
+test("execution initialize can retry after a transient schema failure",async()=>{let calls=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")&&calls++===0)throw new Error("temporary db error");return {rows:[]};}};const s=new PostgresExecutionStore({pool});await assert.rejects(()=>s.initialize(),/temporary db error/);await assert.doesNotReject(()=>s.initialize());assert.equal(s.initialized,true);});
