@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PostgresTaskQueue,createPostgresTaskQueue} from "../src/core/postgres-task-queue.js" ,createPostgresTaskQueue;
+import {PostgresTaskQueue,createPostgresTaskQueue} from "../src/core/postgres-task-queue.js";
 
 function fakePool(){
   const jobs=[];
