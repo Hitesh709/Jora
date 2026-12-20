@@ -80,7 +80,7 @@ export class PostgresLeaseStore {
     await this.initialize();
     const result=await this.pool.query(
       "DELETE FROM jora_leases WHERE namespace=$1 AND owner=$2 AND token=$3",
-      [this.namespace,owner,token]
+      [this.namespace,owner.trim(),token.trim()]
     );
     return result.rowCount===1;
   }
