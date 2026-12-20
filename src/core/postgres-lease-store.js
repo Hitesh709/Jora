@@ -4,7 +4,7 @@ export class PostgresLeaseStore {
   constructor({pool,namespace="jora-worker",ttlMs=120_000}={}) {
     if(!pool?.query) throw new Error("pool with query() is required");
     if(!namespace) throw new Error("namespace is required");
-    if(!Number.isFinite(ttlMs) || ttlMs<=0) throw new Error("ttlMs must be positive");
+    if(!Number.isSafeInteger(ttlMs)||ttlMs<1000||ttlMs>86400000)throw new Error("ttlMs must be an integer from 1000 to 86400000");
     this.pool=pool;
     this.namespace=namespace;
     this.ttlMs=ttlMs;
@@ -31,7 +31,8 @@ export class PostgresLeaseStore {
   }
 
   async acquire({owner,metadata={}}={}) {
-    if(!owner) throw new Error("owner is required");
+    if(typeof owner!=="string"||!owner.trim())throw new Error("owner must be a non-empty string");
+    if(!metadata||typeof metadata!=="object"||Array.isArray(metadata))throw new Error("metadata must be an object");
     await this.initialize();
     const token=randomUUID();
     const result=await this.pool.query(
