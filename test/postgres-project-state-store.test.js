@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PostgresProjectStateStore,projectStateKey} from "../src/core/postgres-project-state-store.js" ,createPostgresTaskQueue;
+import {PostgresProjectStateStore,projectStateKey,createPostgresProjectStateStore} from "../src/core/postgres-project-state-store.js";
 
 test("Postgres project store validates namespace and retention limits",()=>{
   const pool={query:async()=>({rows:[]})};
