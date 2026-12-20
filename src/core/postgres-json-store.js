@@ -20,6 +20,17 @@ export class PostgresJsonStore {
     const result=await this.pool.query("SELECT value FROM jora_json_state WHERE namespace=$1 AND state_key=$2",[this.namespace,this.key]);
     return result.rows[0]?.value??defaultValue;
   }
+  async appendItem(item){
+    await this.initialize();
+    if(!item||typeof item!=="object"||!item.id)throw new Error("array item with id is required");
+    const result=await this.pool.query("INSERT INTO jora_json_state(namespace,state_key,value,updated_at) VALUES($1,$2,$3::jsonb,NOW()) ON CONFLICT(namespace,state_key) DO UPDATE SET value=COALESCE(jora_json_state.value,'[]'::jsonb)||EXCLUDED.value,updated_at=NOW() RETURNING value",[this.namespace,this.key,JSON.stringify([item])]);
+    return result.rows[0].value;
+  }
+  async removeItemById(id){
+    await this.initialize();
+    const result=await this.pool.query("UPDATE jora_json_state SET value=COALESCE((SELECT jsonb_agg(item) FROM jsonb_array_elements(value) AS item WHERE item->>'id'<>$3),'[]'::jsonb),updated_at=NOW() WHERE namespace=$1 AND state_key=$2 RETURNING value",[this.namespace,this.key,String(id)]);
+    return result.rows[0]?.value??[];
+  }
   async write(value){
     await this.initialize();
     const result=await this.pool.query(`INSERT INTO jora_json_state(namespace,state_key,value,updated_at)

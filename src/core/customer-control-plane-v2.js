@@ -47,12 +47,12 @@ export class UsageMeter {
   async recordDurable(input={}) {
     const event={id:"usage_"+randomUUID(),tenantId:input.tenantId,projectId:input.projectId,metric:input.metric,quantity:Number(input.quantity??1)||0,unit:input.unit||"unit",metadata:input.metadata||{},at:new Date().toISOString()};
     this.events.push(event);
-    try { await this.persist(); return event; } catch(error) { this.events=this.events.filter(item=>item.id!==event.id); throw error; }
+    try { if(this.store?.appendItem)await this.store.appendItem(event);else await this.persist(); return event; } catch(error) { this.events=this.events.filter(item=>item.id!==event.id); throw error; }
   }
   async removeDurable(id) {
     const previous=this.events;
     this.events=previous.filter(item=>item.id!==id);
-    try { await this.persist(); } catch(error) { this.events=previous; throw error; }
+    try { if(this.store?.removeItemById)await this.store.removeItemById(id);else await this.persist(); } catch(error) { this.events=previous; throw error; }
   }
   summarize({tenantId,projectId}={}) {return this.events.filter(e=>(!tenantId||e.tenantId===tenantId)&&(!projectId||e.projectId===projectId)).reduce((a,e)=>(a[e.metric]=(a[e.metric]||0)+e.quantity,a),{});}
   list({tenantId,limit=100}={}){return this.events.filter(e=>!tenantId||e.tenantId===tenantId).slice(-limit).reverse();}
