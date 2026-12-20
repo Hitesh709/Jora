@@ -47,7 +47,7 @@ test("v2.79 evidence is persisted and v2.80 loop records external execution",asy
       waitForCI:async()=>({passed:true,status:"PASSED"}),
       pullRequest:async()=>({status:"PULL_REQUEST_CREATED",pullRequest:{number:1}})
     },
-    deployments:{railway:{deploy:async()=>({accepted:true,status:"DEPLOYMENT_TRIGGERED"})}},
+    deployments:{vercel:{deploy:async()=>({accepted:true,status:"DEPLOYMENT_TRIGGERED"})}},
     health:{verify:async()=>({healthy:true,status:"HEALTHY"})},
     evidence
   });
