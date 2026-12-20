@@ -75,9 +75,10 @@ export class PostgresProjectStateStore {
 
 export async function createPostgresProjectStateStore({connectionString,namespace="jora",maxRecords=500,maxConnections=5}={}) {
   if(!connectionString) throw new Error("connectionString is required");
+  validateMaxConnections(maxConnections);
   const {Pool}=await import("pg");
   const pool=new Pool({connectionString,max:maxConnections});
-  const store=new PostgresProjectStateStore({pool,namespace});
+  const store=new PostgresProjectStateStore({pool,namespace,maxRecords});
   await store.initialize();
   return store;
 }
