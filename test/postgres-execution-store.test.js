@@ -20,3 +20,5 @@ test("execution store validates task, agent, input and finish id",async()=>{cons
 test("execution list rejects invalid limits and status filters",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});await assert.rejects(()=>store.list({limit:1.5}),/limit must be an integer/);await assert.rejects(()=>store.list({limit:501}),/limit must be an integer/);await assert.rejects(()=>store.list({status:"UNKNOWN"}),/invalid execution status/);});
 
 test("execution finish rejects array and primitive result payloads",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});const e=await store.create();await assert.rejects(()=>store.finish(e.id,"FAILED",[]),/result must be an object or null/);await assert.rejects(()=>store.finish(e.id,"FAILED","bad"),/result must be an object or null/);});
+
+test("execution lookup rejects blank identifiers",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});await assert.rejects(()=>store.get(" "),/execution id is required/);await assert.rejects(()=>store.get(null),/execution id is required/);});
