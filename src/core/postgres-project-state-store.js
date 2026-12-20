@@ -10,7 +10,7 @@ export class PostgresProjectStateStore {
     this.pool=pool;
     if(typeof namespace!=="string"||!namespace.trim())throw new Error("namespace must be a non-empty string");
     if(!Number.isSafeInteger(maxRecords)||maxRecords<20||maxRecords>10000)throw new Error("maxRecords must be an integer from 20 to 10000");
-    this.namespace=namespace;
+    this.namespace=namespace.trim();
     this.maxRecords=maxRecords;
     this.initialized=false;
   }
