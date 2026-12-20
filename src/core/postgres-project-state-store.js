@@ -29,6 +29,7 @@ export class PostgresProjectStateStore {
   }
 
   async get(projectId) {
+    if(typeof projectId!=="string")throw new Error("projectId must be a string");
     const key=keyOf(projectId);
     if(!key) return undefined;
     await this.initialize();
@@ -38,6 +39,7 @@ export class PostgresProjectStateStore {
   }
 
   async save(projectId,state) {
+    if(projectId!==undefined&&projectId!==null&&typeof projectId!=="string")throw new Error("projectId must be a string");
     if(!state||typeof state!=="object"||Array.isArray(state))throw new Error("project state must be an object");
     const key=keyOf(projectId||state?.project);
     if(!key) return undefined;
