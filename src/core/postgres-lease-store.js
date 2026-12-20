@@ -70,7 +70,7 @@ export class PostgresLeaseStore {
   }
 
   async release({owner,token}={}) {
-    if(!owner || !token) return false;
+    if(typeof owner!=="string"||!owner.trim()||typeof token!=="string"||!token.trim()) return false;
     await this.initialize();
     const result=await this.pool.query(
       "DELETE FROM jora_leases WHERE namespace=$1 AND owner=$2 AND token=$3",
