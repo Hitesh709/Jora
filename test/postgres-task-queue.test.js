@@ -69,3 +69,5 @@ test("queue trims worker identifiers consistently",async()=>{const q=new Postgre
 test("queue initialization is shared across concurrent callers",async()=>{let creates=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")){creates++;await new Promise(r=>setTimeout(r,5));}return {rows:[],rowCount:0};}};const q=new PostgresTaskQueue({pool});await Promise.all([q.initialize(),q.initialize(),q.initialize()]);assert.equal(creates,1);});
 
 test("queue trims job ids for completion, failure and lookup",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});await q.claim({workerId:"w"});assert.equal((await q.get(" "+j.id+" ")).id,j.id);assert.equal((await q.complete({id:" "+j.id+" ",workerId:"w"})).status,"SUCCEEDED");});
+
+test("queue close delegates to pool shutdown",async()=>{let ended=0;const q=new PostgresTaskQueue({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}}});await q.close();assert.equal(ended,1);});
