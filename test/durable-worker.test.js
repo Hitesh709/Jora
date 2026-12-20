@@ -112,3 +112,98 @@ test("durable worker stop requested during a cycle prevents another cycle",async
   assert.equal(state.job.activeCycle,null);
   assert.equal(state.history.at(-1).type,"WORKER_FINISHED");
 });
+
+
+test("durable worker validates interval, heartbeat and stale thresholds",()=>{
+  const store=memoryStore(undefined);
+  const cycle=async()=>{};
+  assert.throws(()=>new DurableWorker({store,cycle,intervalMs:0}),/intervalMs must be a positive integer/);
+  assert.throws(()=>new DurableWorker({store,cycle,heartbeatMs:-1}),/heartbeatMs must be a positive integer/);
+  assert.throws(()=>new DurableWorker({store,cycle,staleAfterMs:0}),/staleAfterMs must be a positive integer/);
+});
+
+test("durable worker validates max cycle count and worker identity",()=>{
+  const store=memoryStore(undefined);
+  const cycle=async()=>{};
+  assert.throws(()=>new DurableWorker({store,cycle,maxCycles:0}),/maxCycles must be a positive integer or Infinity/);
+  assert.throws(()=>new DurableWorker({store,cycle,maxCycles:1.5}),/maxCycles must be a positive integer or Infinity/);
+  assert.throws(()=>new DurableWorker({store,cycle,workerId:" "}),/workerId must be a non-empty string/);
+});
+
+test("durable worker records failed cycles and continues to the next configured cycle",async()=>{
+  const store=memoryStore(undefined);
+  const calls=[];
+  const worker=new DurableWorker({store,intervalMs:1,heartbeatMs:250,maxCycles:2,cycle:async({cycle})=>{
+    calls.push(cycle);
+    if(cycle===1) throw new Error("temporary cycle failure");
+  }});
+  const result=await worker.run({command:"recover from transient cycle"});
+  const state=store.snapshot();
+  assert.deepEqual(calls,[1,2]);
+  assert.equal(result.status,"COMPLETED");
+  assert.equal(state.job.cycles,2);
+  assert.equal(state.job.lastCycleStatus,"SUCCEEDED");
+  assert.equal(state.job.lastError,null);
+  assert.equal(state.history.some(x=>x.type==="CYCLE_FAILED"&&x.error==="temporary cycle failure"),true);
+});
+
+test("durable worker status returns persisted worker, job and history",async()=>{
+  const store=memoryStore({version:1,worker:{id:"w",status:"IDLE"},job:{id:"j",status:"COMPLETED"},history:[{type:"done"}]});
+  const worker=new DurableWorker({store,cycle:async()=>{}});
+  assert.deepEqual(await worker.status(),{worker:{id:"w",status:"IDLE"},job:{id:"j",status:"COMPLETED"},history:[{type:"done"}]});
+});
+
+test("durable worker stops after lease heartbeat reports ownership lost",async()=>{
+  const store=memoryStore(undefined);
+  let heartbeats=0;
+  const worker=new DurableWorker({
+    store,workerId:"lease-worker",heartbeatMs:250,intervalMs:1,maxCycles:3,
+    leaseStore:{acquire:async()=>({token:"lease-1"}),heartbeat:async()=>{heartbeats++;return false;},release:async()=>{}},
+    cycle:async()=>new Promise(resolve=>setTimeout(resolve,350))
+  });
+  const result=await worker.run({command:"honor lease loss"});
+  assert.equal(heartbeats,1);
+  assert.equal(result.status,"STOPPED");
+  assert.equal(result.cycles,1);
+});
+
+test("durable worker releases acquired lease and clears local state after completion",async()=>{
+  const store=memoryStore(undefined);
+  const released=[];
+  const worker=new DurableWorker({store,leaseStore:{acquire:async()=>({token:"t"}),heartbeat:async()=>true,release:async(args)=>released.push(args)},heartbeatMs:250,maxCycles:1,cycle:async()=>{}});
+  await worker.run({command:"release lease"});
+  assert.deepEqual(released,[{owner:"jora-worker",token:"t"}]);
+  assert.equal(worker.running,false);
+  assert.equal(worker.leaseToken,null);
+  assert.equal(worker.jobId,null);
+});
+
+test("durable worker emits start, cycle and duration metrics",async()=>{
+  const events=[];
+  const metrics={increment:(...args)=>events.push(["increment",...args]),observe:(...args)=>events.push(["observe",...args]),setGauge:(...args)=>events.push(["gauge",...args])};
+  const worker=new DurableWorker({store:memoryStore(undefined),metrics,heartbeatMs:250,maxCycles:1,cycle:async()=>{}});
+  await worker.run({command:"metrics"});
+  assert.equal(events.some(x=>x[0]==="increment"&&x[1]==="jora_worker_starts_total"),true);
+  assert.equal(events.some(x=>x[0]==="increment"&&x[1]==="jora_worker_cycles_total"&&x[3]?.status==="SUCCEEDED"),true);
+  assert.equal(events.some(x=>x[0]==="observe"&&x[1]==="jora_worker_cycle_duration_ms"),true);
+});
+
+test("durable worker bounds failure history to one hundred entries",async()=>{
+  const store=memoryStore({version:1,worker:{id:"old",status:"IDLE"},job:null,history:Array.from({length:100},(_,i)=>({type:"prior",i}))});
+  const worker=new DurableWorker({store,heartbeatMs:250,maxCycles:1,cycle:async()=>{throw new Error("expected failure");}});
+  await worker.run({command:"bounded history"});
+  const state=store.snapshot();
+  assert.equal(state.history.length,100);
+  assert.equal(state.history.at(-2).type,"CYCLE_FAILED");
+  assert.equal(state.history.at(-1).type,"WORKER_FINISHED");
+});
+
+test("durable worker keeps the command and attempt metadata on a fresh job",async()=>{
+  const store=memoryStore(undefined);
+  const worker=new DurableWorker({store,heartbeatMs:250,maxCycles:1,workerId:"named-worker",cycle:async()=>{}});
+  await worker.run({command:"persist command"});
+  const state=store.snapshot();
+  assert.equal(state.job.command,"persist command");
+  assert.equal(state.job.attempts,1);
+  assert.equal(state.worker.id,"named-worker");
+});
