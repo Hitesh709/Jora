@@ -12,6 +12,7 @@ function fakePool(){
         const row={id:p[0],namespace:p[1],command:p[2],constraints:JSON.parse(p[3]),context:JSON.parse(p[4]),status:"QUEUED",attempts:0};
         jobs.push(row);return {rows:[row],rowCount:1};
       }
+      if(sql.includes("UPDATE jora_jobs SET")&&sql.includes("locked_until<NOW()")){this.lastRecoverySql=sql;return {rows:[],rowCount:0};}
       if(sql.includes("UPDATE jora_jobs j")){
         const row=jobs.find(x=>x.namespace===p[0]&&x.status==="QUEUED");
         if(!row)return {rows:[],rowCount:0};
@@ -54,3 +55,5 @@ test("queue rejects unsafe lease duration and namespace",()=>{const pool=fakePoo
 test("queue validates completion and failure inputs",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.complete({id:" ",workerId:"w"}),/job id is required/);await assert.rejects(()=>q.complete({id:"id",workerId:"w",result:[]}),/result must be an object/);await assert.rejects(()=>q.fail({id:"id",workerId:"w",retry:"yes"}),/retry must be a boolean/);await assert.rejects(()=>q.fail({id:"id",workerId:"w",error:{message:"bad"}}),/error must be a string/);});
 
 test("queue list rejects invalid limits and statuses",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.list({limit:1.5}),/limit must be an integer/);await assert.rejects(()=>q.list({limit:201}),/limit must be an integer/);await assert.rejects(()=>q.list({status:"UNKNOWN"}),/invalid job status/);});
+
+test("expired worker recovery applies retry budget and exponential backoff",async()=>{const pool=fakePool();const q=new PostgresTaskQueue({pool});await q.recoverExpired();const sql=pool.lastRecoverySql;assert.match(sql,/attempts >= max_attempts THEN 'DEAD_LETTER'/);assert.match(sql,/POWER\(2,GREATEST\(attempts-1,0\)\)/);assert.match(sql,/locked_until<NOW\(\)/);});
