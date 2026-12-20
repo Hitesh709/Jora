@@ -108,7 +108,7 @@ export class PostgresTaskQueue {
     const r=await this.pool.query(
       `UPDATE jora_jobs SET status='SUCCEEDED',result=$3::jsonb,error=NULL,
        locked_by=NULL,locked_until=NULL,finished_at=NOW(),updated_at=NOW()
-       WHERE id=$1 AND namespace=$5 AND locked_by=$2 AND status='RUNNING' RETURNING *`,
+       WHERE id=$1 AND namespace=$4 AND locked_by=$2 AND status='RUNNING' RETURNING *`,
       [id,workerId,JSON.stringify(result),this.namespace]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
