@@ -11,8 +11,10 @@ export class DurableWorker {
     queueStore=null,
     metrics=null
   }={}) {
-    if(!cycle) throw new Error("cycle is required");
-    if(!store?.read || !store?.write) throw new Error("store with read/write is required");
+    if(typeof cycle!=="function") throw new Error("cycle must be a function");
+    if(typeof store?.read!=="function"||typeof store?.write!=="function") throw new Error("store with read/write functions is required");
+    if(leaseStore!==null&&(!leaseStore||typeof leaseStore.acquire!=="function"||typeof leaseStore.heartbeat!=="function"||typeof leaseStore.release!=="function")) throw new Error("leaseStore must implement acquire, heartbeat and release");
+    if(queueStore!==null&&(!queueStore||typeof queueStore.claim!=="function"||typeof queueStore.complete!=="function"||typeof queueStore.fail!=="function")) throw new Error("queueStore must implement claim, complete and fail");
     if(!Number.isSafeInteger(intervalMs)||intervalMs<1) throw new Error("intervalMs must be a positive integer");
     if(!Number.isSafeInteger(heartbeatMs)||heartbeatMs<1) throw new Error("heartbeatMs must be a positive integer");
     if(!Number.isSafeInteger(staleAfterMs)||staleAfterMs<1) throw new Error("staleAfterMs must be a positive integer");
