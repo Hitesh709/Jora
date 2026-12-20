@@ -61,7 +61,7 @@ export class PostgresTaskQueue {
   }
 
   async claim({workerId}={}) {
-    if(!workerId) throw new Error("workerId is required");
+    if(typeof workerId!=="string"||!workerId.trim())throw new Error("workerId must be a non-empty string");
     await this.initialize();
     const client=this.pool.connect ? await this.pool.connect() : this.pool;
     try {
@@ -108,8 +108,8 @@ export class PostgresTaskQueue {
     const r=await this.pool.query(
       `UPDATE jora_jobs SET status='SUCCEEDED',result=$3::jsonb,error=NULL,
        locked_by=NULL,locked_until=NULL,finished_at=NOW(),updated_at=NOW()
-       WHERE id=$1 AND locked_by=$2 RETURNING *`,
-      [id,workerId,JSON.stringify(result)]
+       WHERE id=$1 AND namespace=$5 AND locked_by=$2 AND status='RUNNING' RETURNING *`,
+      [id,workerId,JSON.stringify(result),this.namespace]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
     return r.rows[0];
@@ -124,8 +124,8 @@ export class PostgresTaskQueue {
        available_at=CASE WHEN $3 AND attempts < max_attempts THEN NOW() + (backoff_ms * POWER(2,GREATEST(attempts-1,0)) * INTERVAL '1 millisecond') ELSE available_at END,
        finished_at=CASE WHEN $3 AND attempts < max_attempts THEN NULL ELSE NOW() END,
        updated_at=NOW()
-       WHERE id=$1 AND locked_by=$2 RETURNING *`,
-      [id,workerId,retry,error??"job failed"]
+       WHERE id=$1 AND namespace=$5 AND locked_by=$2 AND status='RUNNING' RETURNING *`,
+      [id,workerId,retry,error??"job failed",this.namespace]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
     return r.rows[0];
