@@ -16,7 +16,7 @@ function fakePool(){
       if(sql.includes("UPDATE jora_jobs j")){
         const row=jobs.find(x=>x.namespace===p[0]&&x.status==="QUEUED");
         if(!row)return {rows:[],rowCount:0};
-        row.status="RUNNING";row.attempts++;row.locked_by=p[1];row.lease_token=p[3];return {rows:[row],rowCount:1};
+        row.status="RUNNING";row.attempts++;row.locked_by=p[1];row.lease_token=p[3];return {rows:[{...row}],rowCount:1};
       }
       if(sql.startsWith("UPDATE jora_jobs SET status='SUCCEEDED'")){
         const row=jobs.find(x=>x.id===p[0]&&x.locked_by===p[1]&&x.lease_token===p[4]);
@@ -53,7 +53,7 @@ test("queue requires a non-empty worker id",async()=>{const q=new PostgresTaskQu
 
 test("queue rejects unsafe lease duration and namespace",()=>{const pool=fakePool();assert.throws(()=>new PostgresTaskQueue({pool,leaseMs:25}),/leaseMs must be an integer/);assert.throws(()=>new PostgresTaskQueue({pool,leaseMs:1000,namespace:" "}),/namespace must be a non-empty string/);});
 
-test("queue validates completion and failure inputs",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.complete({id:" ",workerId:"w"}),/job id is required/);await assert.rejects(()=>q.complete({id:"id",workerId:"w",result:[]}),/result must be an object/);await assert.rejects(()=>q.fail({id:"id",workerId:"w",retry:"yes"}),/retry must be a boolean/);await assert.rejects(()=>q.fail({id:"id",workerId:"w",error:{message:"bad"}}),/error must be a string/);});
+test("queue validates completion and failure inputs",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.complete({id:" ",workerId:"w"}),/job id is required/);await assert.rejects(()=>q.complete({id:"id",workerId:"w",leaseToken:"token",result:[]}),/result must be an object/);await assert.rejects(()=>q.fail({id:"id",workerId:"w",retry:"yes"}),/retry must be a boolean/);await assert.rejects(()=>q.fail({id:"id",workerId:"w",error:{message:"bad"}}),/error must be a string/);});
 
 test("queue list rejects invalid limits and statuses",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.list({limit:1.5}),/limit must be an integer/);await assert.rejects(()=>q.list({limit:201}),/limit must be an integer/);await assert.rejects(()=>q.list({status:"UNKNOWN"}),/invalid job status/);});
 
