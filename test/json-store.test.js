@@ -41,3 +41,6 @@ test("JsonStore serializes concurrent writes to the same file",async()=>{
   assert.ok(Array.isArray(value.events));
   assert.equal(value.events.length,1);
 });
+
+
+test("JsonStore atomic mutate preserves increments under concurrent callers",async()=>{const dir=await mkdtemp(join(tmpdir(),"jora-json-mutate-"));const file=join(dir,"counter.json");const stores=Array.from({length:5},()=>new JsonStore({file}));await Promise.all(Array.from({length:100},(_,i)=>stores[i%stores.length].mutate({count:0},async db=>{await new Promise(r=>setTimeout(r,i%3));db.count=(db.count||0)+1;return db;})));assert.equal(JSON.parse(await readFile(file,"utf8")).count,100);});
