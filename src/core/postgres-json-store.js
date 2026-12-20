@@ -34,7 +34,7 @@ export class PostgresJsonStore {
   }
   async appendUniqueItem(item,fields=[]){
     await this.initialize();
-    if(!item||typeof item!=="object"||!item.id||!Array.isArray(fields)||!fields.length)throw new Error("item with id and unique fields are required");
+    if(!item||typeof item!=="object"||!item.id||!Array.isArray(fields)||!fields.length||fields.some(field=>typeof field!=="string"||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(field)))throw new Error("item with id and valid unique fields are required");
     const result=await this.pool.query(`INSERT INTO jora_json_state(namespace,state_key,value,updated_at) VALUES($1,$2,$3::jsonb,NOW()) ON CONFLICT(namespace,state_key) DO UPDATE SET value=CASE WHEN EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(jora_json_state.value,'[]'::jsonb)) AS entry WHERE ${fields.map(field=>`entry->>'${String(field).replace(/'/g,"''")}'= $4::jsonb->>'${String(field).replace(/'/g,"''")}'`).join(" AND ")}) THEN jora_json_state.value ELSE COALESCE(jora_json_state.value,'[]'::jsonb)||EXCLUDED.value END,updated_at=NOW() RETURNING value`,[this.namespace,this.key,JSON.stringify([item]),JSON.stringify(item)]);
     const rows=result.rows[0]?.value??[];
     return rows.find(row=>fields.every(field=>row[field]===item[field]))??item;
