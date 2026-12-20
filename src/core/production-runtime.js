@@ -188,7 +188,8 @@ export async function createProductionJoraRuntime({config,modelGateway}={}) {
   await repository.prepareCandidate("startup-"+Date.now());
   const benchmarkStore=new BenchmarkStore({store:new JsonStore({file:config.benchmarkStateFile||"./.jora/benchmarks.json"})});
   await benchmarkStore.load();
-  const distributedConfig=config.distributed??{};\n  const durableStateStore=async ({key,file})=>distributedConfig.enabled\n    ? await createPostgresJsonStore({connectionString:distributedConfig.databaseUrl,namespace:distributedConfig.queueNamespace||"jora",key,maxConnections:distributedConfig.maxConnections||5})\n    : new JsonStore({file});
+  const distributedConfig=config.distributed??{};
+  const durableStateStore=async ({key,file})=>distributedConfig.enabled\n    ? await createPostgresJsonStore({connectionString:distributedConfig.databaseUrl,namespace:distributedConfig.queueNamespace||"jora",key,maxConnections:distributedConfig.maxConnections||5})\n    : new JsonStore({file});
   const executionStore=distributedConfig.enabled
     ? await createPostgresExecutionStore({connectionString:distributedConfig.databaseUrl,namespace:distributedConfig.queueNamespace||"jora",maxConnections:distributedConfig.maxConnections})
     : new PersistentExecutionStore({store:new JsonStore({file:config.persistence})});
