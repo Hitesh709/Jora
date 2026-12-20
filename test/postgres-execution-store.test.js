@@ -32,3 +32,5 @@ test("execution store close delegates to pool shutdown",async()=>{let ended=0;co
 test("execution close is safe when pool has no end method",async()=>{const s=new PostgresExecutionStore({pool:{query:async()=>({rows:[]})}});await assert.doesNotReject(()=>s.close());});
 
 test("execution initialize can retry after a transient schema failure",async()=>{let calls=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")&&calls++===0)throw new Error("temporary db error");return {rows:[]};}};const s=new PostgresExecutionStore({pool});await assert.rejects(()=>s.initialize(),/temporary db error/);await assert.doesNotReject(()=>s.initialize());assert.equal(s.initialized,true);});
+
+test("execution finish cannot overwrite a terminal status",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});const e=await store.create();await store.finish(e.id,"SUCCEEDED",{ok:true});await assert.rejects(()=>store.finish(e.id,"FAILED",{ok:false}),/Unknown execution/);});
