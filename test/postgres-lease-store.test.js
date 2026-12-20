@@ -59,3 +59,5 @@ test("expired lease can be recovered",async()=>{
   assert.ok(second?.token);
   assert.notEqual(second.token,first.token);
 });
+
+test("lease store rejects unsafe TTL and blank owner or invalid metadata",async()=>{assert.throws(()=>new PostgresLeaseStore({pool:fakePool(),ttlMs:0}),/ttlMs must be an integer/);assert.throws(()=>new PostgresLeaseStore({pool:fakePool(),ttlMs:100.5}),/ttlMs must be an integer/);const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});await assert.rejects(()=>store.acquire({owner:" "}),/non-empty string/);await assert.rejects(()=>store.acquire({owner:"worker",metadata:[]}),/metadata must be an object/);});
