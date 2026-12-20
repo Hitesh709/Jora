@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PostgresTaskQueue} from "../src/core/postgres-task-queue.js";
+import {PostgresTaskQueue,createPostgresTaskQueue} from "../src/core/postgres-task-queue.js" ,createPostgresTaskQueue;
 
 function fakePool(){
   const jobs=[];
@@ -82,3 +82,8 @@ test("queue complete rejects expired or mismatched leases",async()=>{const q=new
 test("queue fail rejects expired or mismatched leases",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});await q.claim({workerId:"owner"});await assert.rejects(()=>q.fail({id:j.id,workerId:"other",error:"boom"}),/lease is not owned/);});
 
 test("queue rejects malformed availableAt values before insert",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.enqueue({command:"run",availableAt:"not-a-date"}),/valid date/);});
+
+
+test("queue rejects non-JSON job payloads and completion results",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const circular={};circular.self=circular;await assert.rejects(()=>q.enqueue({command:"run",context:circular}),/context must be JSON serializable/);const j=await q.enqueue({command:"run"});await q.claim({workerId:"w"});await assert.rejects(()=>q.complete({id:j.id,workerId:"w",result:{big:1n}}),/result must be JSON serializable/);});
+
+test("queue factory validates max connection pool size",async()=>{await assert.rejects(()=>createPostgresTaskQueue({connectionString:"postgres://unused",maxConnections:101}),/maxConnections must be an integer/);});
