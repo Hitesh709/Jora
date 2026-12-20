@@ -22,7 +22,7 @@ test("v2.73 test adapter executes the real injected runner",async()=>{
 });
 
 test("v2.75 deployment adapter delegates to configured provider",async()=>{
-  const adapter=new DeploymentProviderAdapter({name:"railway",client:{deploy:async x=>({accepted:true,status:"DEPLOYMENT_TRIGGERED",...x})}});
+  const adapter=new DeploymentProviderAdapter({name:"vercel",client:{deploy:async x=>({accepted:true,status:"DEPLOYMENT_TRIGGERED",...x})}});
   const result=await adapter.deploy({target:"production"});
   assert.equal(result.status,"DEPLOYMENT_TRIGGERED");
 });
