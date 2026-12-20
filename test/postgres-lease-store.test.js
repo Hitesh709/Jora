@@ -73,3 +73,5 @@ test("lease store initialization is shared across concurrent callers",async()=>{
 test("lease store trims owner and token on heartbeat and release",async()=>{const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});const lease=await store.acquire({owner:"worker"});assert.equal(await store.heartbeat({owner:" worker ",token:" "+lease.token+" "}),true);assert.equal(await store.release({owner:" worker ",token:" "+lease.token+" "}),true);});
 
 test("lease store close delegates to pool shutdown",async()=>{let ended=0;const s=new PostgresLeaseStore({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}},ttlMs:1000});await s.close();assert.equal(ended,1);});
+
+test("lease release trims owner and token credentials",async()=>{const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});const lease=await store.acquire({owner:"worker"});assert.equal(await store.release({owner:" worker ",token:" "+lease.token+" "}),true);});
