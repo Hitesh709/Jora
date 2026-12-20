@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PostgresExecutionStore} from "../src/core/postgres-execution-store.js";
+import {PostgresExecutionStore,createPostgresExecutionStore} from "../src/core/postgres-execution-store.js";
 function fakePool(){const rows=[];return {rows,async query(sql,p=[]){
   if(sql.includes("CREATE TABLE")||sql.includes("CREATE INDEX"))return {rows:[],rowCount:0};
   if(sql.startsWith("INSERT INTO jora_executions")){const row={id:p[0],namespace:p[1],task_id:p[2],agent_id:p[3],input:JSON.parse(p[4]),status:"RUNNING",trace:[],result:null,created_at:new Date(),updated_at:new Date()};rows.push(row);return {rows:[row],rowCount:1};}
@@ -34,3 +34,10 @@ test("execution close is safe when pool has no end method",async()=>{const s=new
 test("execution initialize can retry after a transient schema failure",async()=>{let calls=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")&&calls++===0)throw new Error("temporary db error");return {rows:[]};}};const s=new PostgresExecutionStore({pool});await assert.rejects(()=>s.initialize(),/temporary db error/);await assert.doesNotReject(()=>s.initialize());assert.equal(s.initialized,true);});
 
 test("execution finish cannot overwrite a terminal status",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});const e=await store.create();await store.finish(e.id,"SUCCEEDED",{ok:true});await assert.rejects(()=>store.finish(e.id,"FAILED",{ok:false}),/Unknown execution/);});
+
+
+test("execution store rejects non-JSON payloads before database writes",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});const circular={};circular.self=circular;await assert.rejects(()=>store.create({input:circular}),/input must be JSON serializable/);const e=await store.create();await assert.rejects(()=>store.append(e.id,{value:1n}),/trace event must be JSON serializable/);await assert.rejects(()=>store.finish(e.id,"FAILED",{value:1n}),/result must be JSON serializable/);});
+
+test("execution store preserves chronological order while trimming trace history",async()=>{let sql;const pool=fakePool();const original=pool.query.bind(pool);pool.query=async(q,p)=>{if(q.includes("jsonb_agg"))sql=q;return original(q,p);};const store=new PostgresExecutionStore({pool,maxTraceEvents:2});const e=await store.create();await store.append(e.id,{type:"A"});assert.match(sql,/jsonb_agg\(value ORDER BY ord\)/);assert.match(sql,/ORDER BY ord DESC LIMIT \$4/);});
+
+test("execution store factory validates connection pool size",async()=>{await assert.rejects(()=>createPostgresExecutionStore({connectionString:"postgres://unused",maxConnections:0}),/maxConnections must be an integer/);});
