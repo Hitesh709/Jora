@@ -4,7 +4,7 @@ export class StartupConfigValidator {
   validate({config={},required=[]}={}) {
     const missing=required.filter(key=>key.split(".").reduce((v,k)=>v?.[k],config)==null);
     const api=config.api||{};
-    if(api.enabled && !["127.0.0.1","localhost","::1"].includes(api.host) && !api.authToken && !api.accessTokens) missing.push("api.auth");
+    if(api.enabled && !["127.0.0.1","localhost","::1"].includes(String(api.host||"").trim().toLowerCase()) && ![api.authToken,api.accessTokens].some(value=>typeof value==="string"&&value.trim().length>0)) missing.push("api.auth");
     const distributed=config.distributed||{};
     if(distributed.enabled&&!distributed.databaseUrl) missing.push("distributed.databaseUrl");
     const deployment=config.deployment||{};
