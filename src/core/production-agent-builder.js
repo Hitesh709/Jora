@@ -14,7 +14,7 @@ export class ProductionAgentBuilder {
     // ProjectFactory already executes the build pipeline and evaluation.
     // Do not call AutonomousDelivery here: AutonomousDelivery calls AgentFactory,
     // which calls ProjectFactory again and creates a recursive build cycle that
-    // can exhaust the Railway instance memory. Runtime-level repair/promotion
+    // can exhaust the runtime's memory. Runtime-level repair/promotion
     // is handled by AutonomousController after this build returns.
     return this.factory.create({
       type:"ai-agent",
