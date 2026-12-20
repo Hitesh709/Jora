@@ -67,3 +67,5 @@ test("queue trims command whitespace before storing",async()=>{const q=new Postg
 test("queue trims worker identifiers consistently",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});const claimed=await q.claim({workerId:"  worker-a  "});assert.equal(claimed.locked_by,"worker-a");const done=await q.complete({id:j.id,workerId:"worker-a",result:{ok:true}});assert.equal(done.status,"SUCCEEDED");});
 
 test("queue initialization is shared across concurrent callers",async()=>{let creates=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")){creates++;await new Promise(r=>setTimeout(r,5));}return {rows:[],rowCount:0};}};const q=new PostgresTaskQueue({pool});await Promise.all([q.initialize(),q.initialize(),q.initialize()]);assert.equal(creates,1);});
+
+test("queue trims job ids for completion, failure and lookup",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});await q.claim({workerId:"w"});assert.equal((await q.get(" "+j.id+" ")).id,j.id);assert.equal((await q.complete({id:" "+j.id+" ",workerId:"w"})).status,"SUCCEEDED");});
