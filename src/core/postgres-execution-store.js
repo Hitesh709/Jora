@@ -26,6 +26,8 @@ export class PostgresExecutionStore {
     return this._map(r.rows[0]);
   }
   async append(id,event){
+    if(typeof id!=="string"||!id.trim())throw new Error("execution id is required");
+    if(!event||typeof event!=="object"||Array.isArray(event))throw new Error("trace event must be an object");
     await this.initialize();
     const r=await this.pool.query(`UPDATE jora_executions
       SET trace=(SELECT COALESCE(jsonb_agg(value),'[]'::jsonb) FROM (
