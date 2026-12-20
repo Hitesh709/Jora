@@ -33,3 +33,11 @@ test("promotion evidence gate blocks failed CI evidence",()=>{
     passed:false,reason:"CI_EVIDENCE_FAILED"
   });
 });
+
+
+test("promotion evidence gate blocks missing CI evidence",()=>{
+  const cycle={status:"PROMOTED",security:{passed:true},promotion:{status:"PROMOTED",candidate:{id:"candidate-42"}}};
+  assert.deepEqual(validatePromotionEvidence({status:"PROMOTED",champion:{id:"candidate-42"},results:[cycle]}),{
+    passed:false,reason:"MISSING_CI_EVIDENCE"
+  });
+});
