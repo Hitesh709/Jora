@@ -22,7 +22,7 @@ test("PersistentProjectStateStore persists compact project state and restores it
     turnCount:2
   });
   const restored=await store.get("mini car racing game");
-  assert.equal(restored.projectId,"mini-car-racing-game");
+  assert.match(restored.projectId,/^[a-f0-9]{16}-mini-car-racing-game$/);
   assert.equal(restored.state.project,"mini car racing game");
   assert.equal(restored.state.requirements.length,2);
 });
