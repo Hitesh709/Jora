@@ -41,7 +41,7 @@ export class CustomerPlanBillingController {
   async load(){this.events=await this.store?.read?.([])||[];}
   async record({tenantId,metric,quantity=1,unitPrice=0,metadata={}}={}) {
     const event={id:"billing_"+randomUUID(),tenantId,metric,quantity:Number(quantity)||0,unitPrice:Number(unitPrice)||0,amount:(Number(quantity)||0)*(Number(unitPrice)||0),metadata,createdAt:new Date().toISOString()};
-    this.events.push(event);try{if(this.store?.write)await this.store.write(this.events);return event;}catch(error){this.events=this.events.filter(item=>item.id!==event.id);throw error;}
+    try{if(this.store?.appendItem)await this.store.appendItem(event);else{this.events.push(event);if(this.store?.write)await this.store.write(this.events);}this.events.push(event);return event;}catch(error){this.events=this.events.filter(item=>item.id!==event.id);throw error;}
   }
   summary({tenantId}={}){return this.events.filter(x=>!tenantId||x.tenantId===tenantId).reduce((a,x)=>a+x.amount,0);}
   plan(name="standard"){return this.plans[name]||null;}
