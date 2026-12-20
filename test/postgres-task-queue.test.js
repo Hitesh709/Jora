@@ -45,3 +45,6 @@ test("queue enqueues, claims and completes jobs",async()=>{
   assert.equal(done.status,"SUCCEEDED");
   assert.deepEqual((await q.get(job.id)).result,{ok:true});
 });
+
+test("queue rejects invalid command and retry policy before insert",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.enqueue({command:""}),/non-empty string/);await assert.rejects(()=>q.enqueue({command:"build",maxAttempts:0}),/maxAttempts/);await assert.rejects(()=>q.enqueue({command:"build",backoffMs:-1}),/backoffMs/);await assert.rejects(()=>q.enqueue({command:"build",context:[]}),/objects/);});
+test("queue requires a non-empty worker id",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.claim({workerId:" "}),/non-empty string/);});
