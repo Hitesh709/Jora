@@ -1,5 +1,8 @@
 import crypto from "node:crypto";
 
+function serializeJson(value,label){try{const json=JSON.stringify(value);if(json===undefined)throw new Error("value is not JSON serializable");return json;}catch(error){throw new Error(`${label} must be JSON serializable: ${error.message}`);}}
+function validateMaxConnections(value){if(!Number.isSafeInteger(value)||value<1||value>100)throw new Error("maxConnections must be an integer from 1 to 100");}
+
 export class PostgresExecutionStore {
   constructor({pool,namespace="jora",maxTraceEvents=500}={}) {
     if(!pool?.query) throw new Error("pool with query() is required");
@@ -31,7 +34,7 @@ export class PostgresExecutionStore {
     await this.initialize(); const id="exec_"+crypto.randomUUID();
     const r=await this.pool.query(`INSERT INTO jora_executions
       (id,namespace,task_id,agent_id,input,status,trace) VALUES($1,$2,$3,$4,$5::jsonb,'RUNNING','[]'::jsonb) RETURNING *`,
-      [id,this.namespace,taskId.trim(),agentId.trim(),JSON.stringify(input)]);
+      [id,this.namespace,taskId.trim(),agentId.trim(),serializeJson(input,"input")]);
     return this._map(r.rows[0]);
   }
   async append(id,event){
@@ -39,11 +42,11 @@ export class PostgresExecutionStore {
     if(!event||typeof event!=="object"||Array.isArray(event))throw new Error("trace event must be an object");
     await this.initialize();
     const r=await this.pool.query(`UPDATE jora_executions
-      SET trace=(SELECT COALESCE(jsonb_agg(value),'[]'::jsonb) FROM (
+      SET trace=(SELECT COALESCE(jsonb_agg(value ORDER BY ord),'[]'::jsonb) FROM (
         SELECT value FROM jsonb_array_elements(trace || $3::jsonb) WITH ORDINALITY AS x(value,ord)
         ORDER BY ord DESC LIMIT $4) kept),updated_at=NOW()
       WHERE id=$1 AND namespace=$2 RETURNING *`,
-      [id.trim(),this.namespace,JSON.stringify([event]),this.maxTraceEvents]);
+      [id.trim(),this.namespace,serializeJson([event],"trace event"),this.maxTraceEvents]);
     if(!r.rows.length)throw new Error("Unknown execution: "+id); return this._map(r.rows[0]);
   }
   async finish(id,status,result=null){
@@ -52,7 +55,7 @@ export class PostgresExecutionStore {
     if(result!==null&&(!result||typeof result!=="object"||Array.isArray(result)))throw new Error("result must be an object or null");
     await this.initialize();
     const r=await this.pool.query(`UPDATE jora_executions SET status=$3,result=$4::jsonb,updated_at=NOW()
-      WHERE id=$1 AND namespace=$2 AND status='RUNNING' RETURNING *`,[id.trim(),this.namespace,status,JSON.stringify(result)]);
+      WHERE id=$1 AND namespace=$2 AND status='RUNNING' RETURNING *`,[id.trim(),this.namespace,status,serializeJson(result,"result")]);
     if(!r.rows.length)throw new Error("Unknown execution: "+id); return this._map(r.rows[0]);
   }
   async get(id){
@@ -73,6 +76,6 @@ export class PostgresExecutionStore {
 }
 export async function createPostgresExecutionStore({connectionString,namespace,maxTraceEvents,maxConnections=5}={}){
   if(!connectionString)throw new Error("connectionString is required");
-  const {Pool}=await import("pg"); const pool=new Pool({connectionString,max:maxConnections});
+  validateMaxConnections(maxConnections); const {Pool}=await import("pg"); const pool=new Pool({connectionString,max:maxConnections});
   const store=new PostgresExecutionStore({pool,namespace,maxTraceEvents}); await store.initialize(); return store;
 }
