@@ -1,6 +1,8 @@
 import {createHash} from "node:crypto";
 import {normalizeProjectState} from "./project-state-engine.js";
 
+function serializeJson(value,label){try{const json=JSON.stringify(value);if(json===undefined)throw new Error("value is not JSON serializable");return json;}catch(error){throw new Error(`${label} must be JSON serializable: ${error.message}`);}}
+function validateMaxConnections(value){if(!Number.isSafeInteger(value)||value<1||value>100)throw new Error("maxConnections must be an integer from 1 to 100");}
 const legacyKeyOf=(value="")=>String(value??"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,120);
 const keyOf=(value="")=>{const raw=String(value??"").trim().toLowerCase();if(!raw)return "";const slug=legacyKeyOf(raw).slice(0,103)||"project";const digest=createHash("sha256").update(raw).digest("hex").slice(0,16);return `${digest}-${slug}`;};
 
@@ -54,7 +56,7 @@ export class PostgresProjectStateStore {
     const result=await this.pool.query(`INSERT INTO jora_project_states(namespace,project_id,state,updated_at)
       VALUES($1,$2,$3::jsonb,NOW())
       ON CONFLICT(namespace,project_id) DO UPDATE SET state=EXCLUDED.state,updated_at=NOW()
-      RETURNING project_id,state,updated_at`,[this.namespace,key,JSON.stringify(normalized)]);
+      RETURNING project_id,state,updated_at`,[this.namespace,key,serializeJson(normalized,"project state")]);
     await this.pool.query(`DELETE FROM jora_project_states WHERE namespace=$1 AND project_id IN (
       SELECT project_id FROM jora_project_states WHERE namespace=$1 ORDER BY updated_at DESC OFFSET $2
     )`,[this.namespace,this.maxRecords]);
@@ -71,7 +73,7 @@ export class PostgresProjectStateStore {
   }
 }
 
-export async function createPostgresProjectStateStore({connectionString,namespace="jora",maxConnections=5}={}) {
+export async function createPostgresProjectStateStore({connectionString,namespace="jora",maxRecords=500,maxConnections=5}={}) {
   if(!connectionString) throw new Error("connectionString is required");
   const {Pool}=await import("pg");
   const pool=new Pool({connectionString,max:maxConnections});
