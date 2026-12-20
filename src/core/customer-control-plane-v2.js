@@ -144,9 +144,16 @@ export class CustomerRepositoryFactory {
   }
 }
 
+const submissionLocks=new Map();
+
 export class CustomerExecutionRouter {
   constructor({tenantRegistry,projectRegistry,missionManager,quotaGuard,meter,executionPlatform,workspaceRegistry=null,versionRegistry=null,repositoryFactory=null,artifactLineageStore=null,billing=null}={}) {Object.assign(this,{tenantRegistry,projectRegistry,missionManager,quotaGuard,meter,executionPlatform,workspaceRegistry,versionRegistry,repositoryFactory,billing});}
-  async submit({tenantId,projectId,objective,constraints={},metric="missions",quotaCurrent=null,workspacePath=null}={}) {
+  async submit(input={}) {
+    const lockKey=`${input.tenantId||""}:${input.metric||"missions"}`;
+    const previous=submissionLocks.get(lockKey)||Promise.resolve();let release;const current=new Promise(resolve=>{release=resolve;});submissionLocks.set(lockKey,current);await previous;
+    try{return await this.submitUnlocked(input);}finally{release();if(submissionLocks.get(lockKey)===current)submissionLocks.delete(lockKey);}
+  }
+  async submitUnlocked({tenantId,projectId,objective,constraints={},metric="missions",quotaCurrent=null,workspacePath=null}={}) {
     const tenant=await this.tenantRegistry.get(tenantId); if(!tenant)return {accepted:false,status:"TENANT_NOT_FOUND"};
     if(tenant.status!=="ACTIVE")return {accepted:false,status:"TENANT_NOT_ACTIVE",tenantId};
     const project=this.projectRegistry.get(projectId); if(!project||project.tenantId!==tenantId)return {accepted:false,status:"PROJECT_ACCESS_DENIED"};
