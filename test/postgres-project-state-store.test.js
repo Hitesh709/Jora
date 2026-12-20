@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PostgresProjectStateStore,projectStateKey} from "../src/core/postgres-project-state-store.js";
+import {PostgresProjectStateStore,projectStateKey} from "../src/core/postgres-project-state-store.js" ,createPostgresTaskQueue;
 
 test("Postgres project store validates namespace and retention limits",()=>{
   const pool={query:async()=>({rows:[]})};
@@ -33,3 +33,10 @@ test("project state close is safe when pool has no end method",async()=>{const s
 test("project state initialize can retry after a transient schema failure",async()=>{let calls=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")&&calls++===0)throw new Error("temporary db error");return {rows:[]};}};const s=new PostgresProjectStateStore({pool});await assert.rejects(()=>s.initialize(),/temporary db error/);await assert.doesNotReject(()=>s.initialize());assert.equal(s.initialized,true);});
 
 test("project state save normalizes payload before persistence",async()=>{let saved;const pool={query:async(sql,p)=>{if(sql.startsWith("INSERT INTO jora_project_states")){saved=JSON.parse(p[2]);return {rows:[{project_id:p[1],state:saved,updated_at:new Date()}]};}return {rows:[]};}};const store=new PostgresProjectStateStore({pool});const result=await store.save("demo",{project:"demo",status:"active"});assert.equal(result.state.project,"demo");assert.deepEqual(saved,result.state);});
+
+
+test("project state store rejects non-JSON normalized state",async()=>{const store=new PostgresProjectStateStore({pool:{query:async()=>({rows:[]})}});const circular={project:"x"};circular.loop=circular;await assert.rejects(()=>store.save("x",circular),/project state must be JSON serializable/);});
+
+test("project state store factory validates pool size before connecting",async()=>{await assert.rejects(()=>createPostgresProjectStateStore({connectionString:"postgres://unused",maxConnections:-1}),/maxConnections must be an integer/);});
+
+test("project state store factory accepts a custom retention limit",async()=>{assert.equal(new PostgresProjectStateStore({pool:{query:async()=>({rows:[]})},maxRecords:40}).maxRecords,40);});
