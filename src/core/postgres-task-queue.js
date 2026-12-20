@@ -191,7 +191,8 @@ export class PostgresTaskQueue {
 
 export async function createPostgresTaskQueue({connectionString,namespace,leaseMs,maxConnections=5}={}) {
   if(!connectionString) throw new Error("connectionString is required");
-  validateMaxConnections(maxConnections);\n  const {Pool}=await import("pg");
+  validateMaxConnections(maxConnections);
+  const {Pool}=await import("pg");
   const pool=new Pool({connectionString,max:maxConnections});
   const queue=new PostgresTaskQueue({pool,namespace,leaseMs});
   await queue.initialize();
