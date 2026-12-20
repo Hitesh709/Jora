@@ -59,3 +59,5 @@ test("queue list rejects invalid limits and statuses",async()=>{const q=new Post
 test("expired worker recovery applies retry budget and exponential backoff",async()=>{const pool=fakePool();const q=new PostgresTaskQueue({pool});await q.recoverExpired();const sql=pool.lastRecoverySql;assert.match(sql,/attempts >= max_attempts THEN 'DEAD_LETTER'/);assert.match(sql,/POWER\(2,GREATEST\(attempts-1,0\)\)/);assert.match(sql,/locked_until<NOW\(\)/);});
 
 test("queue lookup rejects blank or non-string job identifiers",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.get(" "),/job id must be a non-empty string/);await assert.rejects(()=>q.get(null),/job id must be a non-empty string/);});
+
+test("queue trims namespace whitespace after validating it",()=>{const q=new PostgresTaskQueue({pool:fakePool(),namespace:"  tenant-a  "});assert.equal(q.namespace,"tenant-a");});
