@@ -14,11 +14,10 @@ const FILE="autonomous-worker.json";
 const HISTORY="autonomous-worker-history.json";
 const VERSION="1.0";
 
-async function readJson(file,fallback){try{return JSON.parse(await fs.readFile(file,"utf8"))}catch{return fallback}}
-async function ensure(root){await fs.mkdir(path.join(root,DIR),{recursive:true})}
-async function save(root,state){
-  await ensure(root);
-  await fs.writeFile(path.join(root,DIR,FILE),JSON.stringify(state,null,2),"utf8");
+async function readJson(file,fallback){
+  let raw;
+  try{raw=await fs.readFile(file,"utf8")}catch(error){if(error.code==="ENOENT")return fallback;throw error}
+  try{return JSON.parse(raw)}catch(error){throw new Error("Corrupt JORA persistence file "+file+": "+error.message,{cause:error})}
 }
 function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 
