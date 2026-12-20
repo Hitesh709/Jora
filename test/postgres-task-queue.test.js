@@ -65,3 +65,5 @@ test("queue trims namespace whitespace after validating it",()=>{const q=new Pos
 test("queue trims command whitespace before storing",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"  run build  "});assert.equal(j.command,"run build");});
 
 test("queue trims worker identifiers consistently",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});const claimed=await q.claim({workerId:"  worker-a  "});assert.equal(claimed.locked_by,"worker-a");const done=await q.complete({id:j.id,workerId:"worker-a",result:{ok:true}});assert.equal(done.status,"SUCCEEDED");});
+
+test("queue initialization is shared across concurrent callers",async()=>{let creates=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")){creates++;await new Promise(r=>setTimeout(r,5));}return {rows:[],rowCount:0};}};const q=new PostgresTaskQueue({pool});await Promise.all([q.initialize(),q.initialize(),q.initialize()]);assert.equal(creates,1);});
