@@ -35,6 +35,8 @@ export class DurableWorker {
     this.stopRequested=false;
     this.jobId=null;
     this.heartbeatTimer=null;
+    this.heartbeatInFlight=false;
+    this.heartbeatError=null;
   }
 
   async _read(){
@@ -61,11 +63,16 @@ export class DurableWorker {
       const fresh=await this.leaseStore.heartbeat({owner:this.workerId,token:this.leaseToken});
       if(!fresh) {
         this.stopRequested=true;
+        this.heartbeatError=new Error("worker lease ownership lost");
         return;
       }
     }
     const state=await this._read();
-    if(state.worker?.id!==this.workerId || state.job?.id!==this.jobId) return;
+    if(state.worker?.id!==this.workerId || state.job?.id!==this.jobId) {
+      this.stopRequested=true;
+      this.heartbeatError=new Error("persisted worker/job ownership changed");
+      return;
+    }
     const now=new Date().toISOString();
     state.worker={...(state.worker??{}),id:this.workerId,status:"RUNNING",heartbeatAt:now,pid:process.pid};
     state.job={...(state.job??{}),heartbeatAt:now,updatedAt:now};
@@ -75,7 +82,14 @@ export class DurableWorker {
   _startHeartbeat(){
     this._stopHeartbeat();
     this.heartbeatTimer=setInterval(()=>{
-      void this._heartbeat().catch(()=>{});
+      if(this.heartbeatInFlight) return;
+      this.heartbeatInFlight=true;
+      void this._heartbeat()
+        .catch(error=>{
+          this.heartbeatError=error instanceof Error?error:new Error(String(error));
+          this.stopRequested=true;
+        })
+        .finally(()=>{this.heartbeatInFlight=false;});
     },Math.max(250,this.heartbeatMs));
     this.heartbeatTimer.unref?.();
   }
@@ -89,6 +103,7 @@ export class DurableWorker {
     if(this.leaseStore) {
       const lease=await this.leaseStore.acquire({owner:this.workerId,metadata:{command,pid:process.pid}});
       if(!lease) throw new Error("worker lease is already active");
+      if(typeof lease.token!=="string"||!lease.token.trim()) throw new Error("worker lease adapter returned an invalid token");
       this.leaseToken=lease.token;
     }
     const state=await this._read();
@@ -189,13 +204,14 @@ export class DurableWorker {
           this.metrics?.increment("jora_worker_cycles_total",1,{status:"FAILED"});
           if(queuedJob) await this.queueStore.fail({id:queuedJob.id,workerId:this.workerId,leaseToken:queuedJob.lease_token,error:error.message,retry:true}).catch(()=>{});
           state=await this._read();
+          const cycleError=error instanceof Error?error:new Error(String(error));
           state.job={
             ...(state.job??{}),
             status:"RUNNING",
             cycles:cycleNumber,
             activeCycle:null,
             lastCycleStatus:"FAILED",
-            lastError:error.message,
+            lastError:cycleError.message,
             heartbeatAt:new Date().toISOString(),
             updatedAt:new Date().toISOString()
           };
@@ -203,7 +219,7 @@ export class DurableWorker {
             type:"CYCLE_FAILED",
             jobId:this.jobId,
             cycle:cycleNumber,
-            error:error.message,
+            error:cycleError.message,
             at:new Date().toISOString()
           }].slice(-100);
           await this._write(state);
