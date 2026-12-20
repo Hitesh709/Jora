@@ -43,3 +43,8 @@ test("workspace lock stays outside the working tree and serializes operations",a
   assert.equal(maxActive,1,"workspace lock must serialize competing operations");
   assert.equal(await repository.git.status(),"","lock metadata must not dirty the workspace");
 });
+
+import {createProductionJoraRuntime} from "../src/core/production-runtime.js";
+test("distributed runtime refuses missing database URL instead of falling back to local JSON",async()=>{
+  await assert.rejects(()=>createProductionJoraRuntime({config:{workspace:"./.jora/workspace",distributed:{enabled:true}},modelGateway:{}}),/distributed runtime requires JORA_DATABASE_URL or DATABASE_URL/);
+});
