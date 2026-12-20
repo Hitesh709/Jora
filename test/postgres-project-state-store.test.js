@@ -35,7 +35,7 @@ test("project state initialize can retry after a transient schema failure",async
 test("project state save normalizes payload before persistence",async()=>{let saved;const pool={query:async(sql,p)=>{if(sql.startsWith("INSERT INTO jora_project_states")){saved=JSON.parse(p[2]);return {rows:[{project_id:p[1],state:saved,updated_at:new Date()}]};}return {rows:[]};}};const store=new PostgresProjectStateStore({pool});const result=await store.save("demo",{project:"demo",status:"active"});assert.equal(result.state.project,"demo");assert.deepEqual(saved,result.state);});
 
 
-test("project state store rejects non-JSON normalized state",async()=>{const store=new PostgresProjectStateStore({pool:{query:async()=>({rows:[]})}});const circular={project:"x"};circular.loop=circular;await assert.rejects(()=>store.save("x",circular),/project state must be JSON serializable/);});
+test("project state store rejects non-JSON normalized state",async()=>{const store=new PostgresProjectStateStore({pool:{query:async()=>({rows:[]})}});const circular={project:"x"};circular.loop=circular;await assert.rejects(()=>store.save("x",{project:"x",requirements:[circular]}),/project state must be JSON serializable/);});
 
 test("project state store factory validates pool size before connecting",async()=>{await assert.rejects(()=>createPostgresProjectStateStore({connectionString:"postgres://unused",maxConnections:-1}),/maxConnections must be an integer/);});
 
