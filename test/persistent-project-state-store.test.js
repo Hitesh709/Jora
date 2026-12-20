@@ -34,3 +34,13 @@ test("PersistentProjectStateStore bounds retained projects",async()=>{
   const list=await store.list({limit:100});
   assert.equal(list.length,20);
 });
+
+test("project state IDs that normalize to the same slug remain distinct",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"jora-project-state-collision-"));
+  const store=new PersistentProjectStateStore({store:new JsonStore({file:join(dir,"projects.json")})});
+  await store.save("team/app",{project:"Slash project",goal:"Keep A"});
+  await store.save("team-app",{project:"Dash project",goal:"Keep B"});
+  assert.equal((await store.get("team/app")).state.goal,"Keep A");
+  assert.equal((await store.get("team-app")).state.goal,"Keep B");
+  assert.notEqual((await store.get("team/app")).projectId,(await store.get("team-app")).projectId);
+});
