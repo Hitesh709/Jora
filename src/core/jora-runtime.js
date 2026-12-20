@@ -15,8 +15,8 @@ export function validatePromotionEvidence(result) {
   if(!winningCycle) return {passed:false,reason:"MISSING_SECURITY_OR_PROMOTION_EVIDENCE"};
   if(!candidate) return {passed:false,reason:"MISSING_PROMOTED_CANDIDATE"};
   const ci=winningCycle.promotion.ci;
-  if(ci && ci.passed===false) return {passed:false,reason:"CI_EVIDENCE_FAILED"};
-  return {passed:true,candidate,cycle:winningCycle,ci:ci??null};
+  if(!ci || ci.passed!==true) return {passed:false,reason:ci?.passed===false?"CI_EVIDENCE_FAILED":"MISSING_CI_EVIDENCE"};
+  return {passed:true,candidate,cycle:winningCycle,ci};
 }
 
 export class JoraRuntime {
