@@ -4,10 +4,11 @@
  * Keeps compact project state across API/process restarts without persisting
  * generated source files or secrets.
  */
+import {createHash} from "node:crypto";
 import {JsonStore} from "./json-store.js";
 import {normalizeProjectState} from "./project-state-engine.js";
 
-const keyOf=(value="")=>String(value??"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,120);
+const legacyKeyOf=(value="")=>String(value??"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,120);\nconst keyOf=(value="")=>{const raw=String(value??"").trim().toLowerCase();if(!raw)return "";const slug=legacyKeyOf(raw).slice(0,103)||"project";const digest=createHash("sha256").update(raw).digest("hex").slice(0,16);return `${digest}-${slug}`;};
 
 export class PersistentProjectStateStore {
   constructor({store=new JsonStore({file:"./.jora/projects.json"}),maxRecords=500}={}) {
@@ -24,7 +25,7 @@ export class PersistentProjectStateStore {
     const key=keyOf(projectId);
     if(!key) return undefined;
     const db=await this._read();
-    const value=db.projects[key];
+    const value=db.projects[key]??db.projects[legacyKeyOf(projectId)];
     return value?structuredClone(value):undefined;
   }
 
