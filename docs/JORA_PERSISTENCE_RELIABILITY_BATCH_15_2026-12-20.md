@@ -70,3 +70,42 @@ CI must be checked against the final report commit SHA before this batch is call
 13. Test adapter shutdown during in-flight operations.
 14. Add retention cleanup tests and indexes for high-volume rows.
 15. Run restart/recovery acceptance against a configured Neon test database; keep external acceptance NOT-VERIFIED until credentials and evidence exist.
+
+
+## Batch 20 — PostgreSQL queue lease fencing
+
+### Defect addressed
+Queue completion/failure previously matched a job by namespace, worker ID and active timestamp lease. If a worker ID was reused after a retry/reclaim, an old execution could accidentally act on a newer lease held under the same worker ID.
+
+### Implementation
+- Added nullable `lease_token` column and safe `ADD COLUMN IF NOT EXISTS` migration for existing Neon/PostgreSQL tables.
+- Every successful claim now receives a cryptographically random per-claim token, stored on the row and returned to the worker.
+- Completion and failure require that token and compare it in the atomic SQL update alongside namespace, worker, RUNNING state and unexpired lease.
+- Lease token is cleared on complete, fail/requeue and expired-lease recovery.
+- Added unit coverage for token requirement, stale token rejection on same-worker retry, and valid current-token completion.
+- Updated live PostgreSQL integration coverage to pass claim tokens for complete/fail transitions.
+
+### Verification status
+Source and tests committed; latest GitHub Actions run must finish on the final report commit before this batch is considered CI-verified. Real Neon integration remains dependent on configured `DATABASE_URL` and is reported separately from mock/unit tests.
+
+### Next 20 reliability and acceptance checks
+1. Ensure every worker CLI consumes and forwards returned lease tokens.
+2. Add a queue worker end-to-end test proving stale worker output is discarded.
+3. Add explicit lease renewal API with token fencing and bounded maximum lifetime.
+4. Test repeated recoverExpired calls for idempotency.
+5. Verify claim SQL behavior with both Pool.query and checked-out-client paths.
+6. Add transaction failure rollback tests and connection release assertions.
+7. Verify namespace filters on every mutation, not just read/claim.
+8. Add queue row retention and archival policy.
+9. Add schema migration version tracking rather than implicit DDL-only upgrades.
+10. Test simultaneous adapter initialization across multiple processes.
+11. Test Neon cold start, transient connection failure and retry behavior.
+12. Configure bounded connection and statement timeouts.
+13. Ensure close() drains in-flight work and is idempotent.
+14. Add process-wide JSON lock or document JSON adapter single-process-only guarantees.
+15. Add crash-injection tests around temp-file write/rename.
+16. Test symlink/path escape rejection for local persistence paths.
+17. Normalize legacy execution statuses at adapter boundaries.
+18. Add durable idempotency keys for job enqueue requests.
+19. Add metrics for queue age, lease expiry, retries and dead-letter counts.
+20. Record real Neon restart/claim/recovery acceptance evidence before production-ready claims.
