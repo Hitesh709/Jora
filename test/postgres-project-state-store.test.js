@@ -17,3 +17,5 @@ test("Postgres project store validates list limit and creates collision-resistan
   assert.notEqual(projectStateKey("team/app"),projectStateKey("team-app"));
   assert.match(projectStateKey("team/app"),/^[a-f0-9]{16}-/);
 });
+
+test("Postgres project state store rejects non-object state payloads",async()=>{const pool={query:async()=>({rows:[{project_id:"p",state:{},updated_at:new Date()}],rowCount:1})};const store=new PostgresProjectStateStore({pool});await assert.rejects(()=>store.save("p",null),/project state must be an object/);await assert.rejects(()=>store.save("p",[]),/project state must be an object/);});
