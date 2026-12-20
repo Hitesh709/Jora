@@ -1,5 +1,8 @@
 import {randomUUID} from "node:crypto";
 
+function serializeJson(value,label){try{const json=JSON.stringify(value);if(json===undefined)throw new Error("value is not JSON serializable");return json;}catch(error){throw new Error(`${label} must be JSON serializable: ${error.message}`);}}
+function validateMaxConnections(value){if(!Number.isSafeInteger(value)||value<1||value>100)throw new Error("maxConnections must be an integer from 1 to 100");}
+
 export class PostgresTaskQueue {
   constructor({pool,namespace="jora",leaseMs=120_000}={}) {
     if(!pool?.query) throw new Error("pool with query() is required");
@@ -63,7 +66,7 @@ export class PostgresTaskQueue {
        (id,namespace,command,constraints,context,status,available_at,max_attempts,backoff_ms)
        VALUES($1,$2,$3,$4::jsonb,$5::jsonb,'QUEUED',COALESCE($6::timestamptz,NOW()),$7,$8)
        RETURNING *`,
-      [id,this.namespace,command.trim(),JSON.stringify(constraints),JSON.stringify(context),availableAt,maxAttempts,backoffMs]
+      [id,this.namespace,command.trim(),serializeJson(constraints,"constraints"),serializeJson(context,"context"),availableAt,maxAttempts,backoffMs]
     );
     return result.rows[0];
   }
@@ -120,7 +123,7 @@ export class PostgresTaskQueue {
       `UPDATE jora_jobs SET status='SUCCEEDED',result=$3::jsonb,error=NULL,
        locked_by=NULL,locked_until=NULL,finished_at=NOW(),updated_at=NOW()
        WHERE id=$1 AND namespace=$4 AND locked_by=$2 AND status='RUNNING' AND locked_until>NOW() RETURNING *`,
-      [id.trim(),workerId.trim(),JSON.stringify(result),this.namespace]
+      [id.trim(),workerId.trim(),serializeJson(result,"result"),this.namespace]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
     return r.rows[0];
@@ -188,7 +191,7 @@ export class PostgresTaskQueue {
 
 export async function createPostgresTaskQueue({connectionString,namespace,leaseMs,maxConnections=5}={}) {
   if(!connectionString) throw new Error("connectionString is required");
-  const {Pool}=await import("pg");
+  validateMaxConnections(maxConnections);\n  const {Pool}=await import("pg");
   const pool=new Pool({connectionString,max:maxConnections});
   const queue=new PostgresTaskQueue({pool,namespace,leaseMs});
   await queue.initialize();
