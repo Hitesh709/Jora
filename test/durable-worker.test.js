@@ -86,3 +86,29 @@ test("durable worker recovers a stale job and retries its interrupted cycle",asy
   assert.equal(state.job.cycles,1);
   assert.equal(state.history.some(x=>x.type==="RECOVERED"),true);
 });
+
+
+test("durable worker stop requested during a cycle prevents another cycle",async()=>{
+  const store=memoryStore(undefined);
+  const calls=[];
+  let worker;
+  worker=new DurableWorker({
+    store,
+    intervalMs:1,
+    heartbeatMs:250,
+    maxCycles:5,
+    cycle:async({cycle})=>{
+      calls.push(cycle);
+      if(cycle===1) worker.stop();
+    }
+  });
+  const result=await worker.run({command:"Stop safely after current cycle"});
+  assert.equal(result.status,"STOPPED");
+  assert.equal(result.cycles,1);
+  assert.deepEqual(calls,[1]);
+  const state=store.snapshot();
+  assert.equal(state.worker.status,"IDLE");
+  assert.equal(state.job.status,"STOPPED");
+  assert.equal(state.job.activeCycle,null);
+  assert.equal(state.history.at(-1).type,"WORKER_FINISHED");
+});
