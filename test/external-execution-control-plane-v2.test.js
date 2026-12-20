@@ -35,7 +35,7 @@ test("v2.77 health verifier checks endpoint",async()=>{
 
 test("v2.78 rollback executor delegates rollback",async()=>{
   const executor=new AutomaticRollbackExecutor({rollback:async x=>({rolledBack:true,target:x.target,ref:x.ref})});
-  const result=await executor.execute({target:"railway",ref:"abc"});
+  const result=await executor.execute({target:"vercel",ref:"abc"});
   assert.equal(result.rolledBack,true);
 });
 
