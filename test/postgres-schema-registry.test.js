@@ -37,3 +37,19 @@ test("schema registry validates migration contracts",async()=>{
   await assert.rejects(()=>registry.migrate([{version:0,name:"bad",checksum:"x",up:async()=>{}}]),/positive version/);
   await assert.rejects(()=>registry.migrate("not an array"),/array/);
 });
+
+test("schema registry rolls back migrations in reverse order and removes history",async()=>{
+  const pool=fakePool(),registry=new PostgresSchemaRegistry({pool});
+  const order=[];
+  const migrations=[{version:1,name:"one",checksum:"a",up:async()=>{},down:async()=>order.push("one")},{version:2,name:"two",checksum:"b",up:async()=>{},down:async()=>order.push("two")}];
+  await registry.migrate(migrations);
+  const result=await registry.rollbackTo(0,migrations);
+  assert.deepEqual(order,["two","one"]);
+  assert.deepEqual(result,{version:0,rolledBack:["two","one"]});
+  assert.equal(await registry.currentVersion(),0);
+});
+test("schema registry rollback refuses missing or mismatched down migration",async()=>{
+  const pool=fakePool(),registry=new PostgresSchemaRegistry({pool});
+  await registry.migrate([{version:1,name:"one",checksum:"a",up:async()=>{}}]);
+  await assert.rejects(()=>registry.rollbackTo(0,[]),/rollback migration definition mismatch/);
+});
