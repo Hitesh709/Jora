@@ -51,7 +51,7 @@ test("v2.79 evidence is persisted and v2.80 loop records external execution",asy
     health:{verify:async()=>({healthy:true,status:"HEALTHY"})},
     evidence
   });
-  const result=await plane.endToEnd({branch:"jora/test",base:"main",provider:"railway",target:"production",healthUrl:"https://example.invalid"});
+  const result=await plane.endToEnd({branch:"jora/test",base:"main",provider:"vercel",target:"production",healthUrl:"https://example.invalid"});
   assert.equal(result.status,"DELIVERED");
   assert.ok(evidence.list().length>=4);
   assert.equal(plane.status().version,"2.80.0");
