@@ -85,7 +85,7 @@ export class PostgresTaskQueue {
               locked_until=NOW()+($3 * INTERVAL '1 millisecond'),updated_at=NOW()
           FROM candidate
           WHERE j.id=candidate.id
-          RETURNING j.*`,[this.namespace,workerId,this.leaseMs]);
+          RETURNING j.*`,[this.namespace,workerId.trim(),this.leaseMs]);
         return result.rows[0]??null;
       }
       await client.query("BEGIN");
@@ -98,7 +98,7 @@ export class PostgresTaskQueue {
       const updated=await client.query(
         `UPDATE jora_jobs SET status='RUNNING',attempts=attempts+1,locked_by=$2,
          locked_until=NOW()+($3 * INTERVAL '1 millisecond'),updated_at=NOW()
-         WHERE id=$1 RETURNING *`,[row.id,workerId,this.leaseMs]);
+         WHERE id=$1 RETURNING *`,[row.id,workerId.trim(),this.leaseMs]);
       await client.query("COMMIT");
       return updated.rows[0]??null;
     } catch(error) {
@@ -118,7 +118,7 @@ export class PostgresTaskQueue {
       `UPDATE jora_jobs SET status='SUCCEEDED',result=$3::jsonb,error=NULL,
        locked_by=NULL,locked_until=NULL,finished_at=NOW(),updated_at=NOW()
        WHERE id=$1 AND namespace=$4 AND locked_by=$2 AND status='RUNNING' AND locked_until>NOW() RETURNING *`,
-      [id,workerId,JSON.stringify(result),this.namespace]
+      [id,workerId.trim(),JSON.stringify(result),this.namespace]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
     return r.rows[0];
@@ -138,7 +138,7 @@ export class PostgresTaskQueue {
        finished_at=CASE WHEN $3 AND attempts < max_attempts THEN NULL ELSE NOW() END,
        updated_at=NOW()
        WHERE id=$1 AND namespace=$5 AND locked_by=$2 AND status='RUNNING' AND locked_until>NOW() RETURNING *`,
-      [id,workerId,retry,error??"job failed",this.namespace]
+      [id,workerId.trim(),retry,error??"job failed",this.namespace]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
     return r.rows[0];
