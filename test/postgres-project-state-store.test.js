@@ -1,0 +1,19 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {PostgresProjectStateStore,projectStateKey} from "../src/core/postgres-project-state-store.js";
+
+test("Postgres project store validates namespace and retention limits",()=>{
+  const pool={query:async()=>({rows:[]})};
+  assert.throws(()=>new PostgresProjectStateStore({pool,namespace:" "}),/namespace must be a non-empty string/);
+  assert.throws(()=>new PostgresProjectStateStore({pool,maxRecords:10}),/maxRecords must be an integer/);
+  assert.throws(()=>new PostgresProjectStateStore({pool,maxRecords:20.5}),/maxRecords must be an integer/);
+});
+
+test("Postgres project store validates list limit and creates collision-resistant keys",async()=>{
+  const pool={query:async(sql)=>{if(sql.includes("SELECT project_id,state,updated_at"))return {rows:[]};return {rows:[],rowCount:0};}};
+  const store=new PostgresProjectStateStore({pool});
+  await assert.rejects(()=>store.list({limit:0}),/limit must be an integer/);
+  await assert.rejects(()=>store.list({limit:501}),/limit must be an integer/);
+  assert.notEqual(projectStateKey("team/app"),projectStateKey("team-app"));
+  assert.match(projectStateKey("team/app"),/^[a-f0-9]{16}-/);
+});
