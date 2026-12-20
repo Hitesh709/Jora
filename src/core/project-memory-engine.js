@@ -11,7 +11,9 @@ function norm(p=""){return String(p).replace(/\\/g,"/").replace(/^\.\//,"")}
 function safe(p=""){p=norm(p);return Boolean(p&&!p.startsWith("/")&&!p.split("/").includes("..")&&!PROTECTED.some(x=>p===x||p.startsWith(x+"/")))}
 
 async function readJson(file,fallback){
-  try{return JSON.parse(await fs.readFile(file,"utf8"))}catch{return fallback}
+  let raw;
+  try{raw=await fs.readFile(file,"utf8")}catch(error){if(error.code==="ENOENT")return fallback;throw error}
+  try{return JSON.parse(raw)}catch(error){throw new Error("Corrupt JORA persistence file "+file+": "+error.message,{cause:error})}
 }
 async function ensure(root){await fs.mkdir(path.join(root,DIR),{recursive:true})}
 
