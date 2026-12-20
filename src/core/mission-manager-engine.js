@@ -8,7 +8,11 @@ const HISTORY="project-mission-history.json";
 const MAX_HISTORY=200;
 const STATUSES=new Set(["planned","ready","running","completed","failed","blocked","skipped"]);
 
-async function readJson(file,fallback){try{return JSON.parse(await fs.readFile(file,"utf8"))}catch{return fallback}}
+async function readJson(file,fallback){
+  let raw;
+  try{raw=await fs.readFile(file,"utf8")}catch(error){if(error.code==="ENOENT")return fallback;throw error}
+  try{return JSON.parse(raw)}catch(error){throw new Error("Corrupt JORA persistence file "+file+": "+error.message,{cause:error})}
+}
 async function ensure(root){await fs.mkdir(path.join(root,DIR),{recursive:true})}
 function normalizeStatus(s,f="planned"){const v=String(s||f).toLowerCase();return STATUSES.has(v)?v:f}
 function unique(a=[]){return [...new Set(a.filter(Boolean))]}
