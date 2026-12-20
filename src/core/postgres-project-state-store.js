@@ -8,8 +8,10 @@ export class PostgresProjectStateStore {
   constructor({pool,namespace="jora",maxRecords=500}={}) {
     if(!pool?.query) throw new Error("pool with query() is required");
     this.pool=pool;
+    if(typeof namespace!=="string"||!namespace.trim())throw new Error("namespace must be a non-empty string");
+    if(!Number.isSafeInteger(maxRecords)||maxRecords<20||maxRecords>10000)throw new Error("maxRecords must be an integer from 20 to 10000");
     this.namespace=namespace;
-    this.maxRecords=Math.max(20,Number(maxRecords)||500);
+    this.maxRecords=maxRecords;
     this.initialized=false;
   }
 
@@ -53,7 +55,8 @@ export class PostgresProjectStateStore {
 
   async list({limit=50}={}) {
     await this.initialize();
-    const safe=Math.min(500,Math.max(1,Number(limit)||50));
+    if(!Number.isSafeInteger(limit)||limit<1||limit>500)throw new Error("limit must be an integer from 1 to 500");
+    const safe=limit;
     const result=await this.pool.query("SELECT project_id,state,updated_at FROM jora_project_states WHERE namespace=$1 ORDER BY updated_at DESC LIMIT $2",[this.namespace,safe]);
     return result.rows.map(row=>({projectId:row.project_id,state:row.state,updatedAt:new Date(row.updated_at).toISOString()}));
   }
