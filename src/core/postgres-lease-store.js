@@ -50,7 +50,7 @@ export class PostgresLeaseStore {
            metadata=EXCLUDED.metadata
        WHERE jora_leases.expires_at<=NOW() OR jora_leases.owner=$2
        RETURNING namespace,owner,token,expires_at,updated_at,metadata`,
-      [this.namespace,owner,token,this.ttlMs,JSON.stringify(metadata)]
+      [this.namespace,owner.trim(),token,this.ttlMs,JSON.stringify(metadata)]
     );
     if(!result.rows.length) return null;
     return structuredClone(result.rows[0]);
