@@ -65,3 +65,5 @@ test("lease store rejects unsafe TTL and blank owner or invalid metadata",async(
 test("lease store validates namespace and heartbeat metadata",async()=>{const pool=fakePool();assert.throws(()=>new PostgresLeaseStore({pool,namespace:" "}),/namespace must be a non-empty string/);const store=new PostgresLeaseStore({pool,ttlMs:1000});await assert.rejects(()=>store.heartbeat({owner:"worker",token:"t",metadata:[]}),/metadata must be an object/);assert.equal(await store.heartbeat({owner:" ",token:"t"}),false);});
 
 test("lease release rejects blank and non-string credentials",async()=>{const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});assert.equal(await store.release({owner:" ",token:"t"}),false);assert.equal(await store.release({owner:"worker",token:" "}),false);assert.equal(await store.release({owner:7,token:"t"}),false);});
+
+test("lease store trims owner names on acquire",async()=>{const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});const lease=await store.acquire({owner:"  worker-z  "});assert.equal(lease.owner,"worker-z");});
