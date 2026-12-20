@@ -1,3 +1,24 @@
+/**
+ * Promotion is accepted only when the controller supplies auditable evidence
+ * from its own completed delivery cycle. A status string alone must never
+ * trigger production deployment.
+ */
+export function validatePromotionEvidence(result) {
+  if (result?.status !== "PROMOTED") return {passed:false,reason:"NOT_PROMOTED"};
+  const cycles=Array.isArray(result.results)?result.results:[];
+  const winningCycle=[...cycles].reverse().find(cycle=>
+    cycle?.status==="PROMOTED" &&
+    cycle?.security?.passed===true &&
+    cycle?.promotion?.status==="PROMOTED"
+  );
+  const candidate=result.champion??winningCycle?.promotion?.candidate;
+  if(!winningCycle) return {passed:false,reason:"MISSING_SECURITY_OR_PROMOTION_EVIDENCE"};
+  if(!candidate) return {passed:false,reason:"MISSING_PROMOTED_CANDIDATE"};
+  const ci=winningCycle.promotion.ci;
+  if(ci && ci.passed===false) return {passed:false,reason:"CI_EVIDENCE_FAILED"};
+  return {passed:true,candidate,cycle:winningCycle,ci:ci??null};
+}
+
 export class JoraRuntime {
   constructor({builder,controller,continuousWorker=null,executionStore=null,repository=null,deploymentController=null,metrics=null,governance=null,policyEngine=null,productUnderstanding=null,architecturePlanner=null,taskDAGGenerator=null,searchProvider=null}={}) {
     if (!builder || !controller) throw new Error("builder and controller are required");
@@ -146,6 +167,15 @@ export class JoraRuntime {
         result={...result,planning:planning??null,research:candidateContext.research??null,researchError:candidateContext.researchError??null};
       }
 
+      if(result.status==="PROMOTED") {
+        const acceptance=validatePromotionEvidence(result);
+        if(!acceptance.passed) {
+          result={...result,status:"PROMOTION_EVIDENCE_REJECTED",acceptance};
+          progress({phase:"REPAIR_OR_PROMOTION",status:"REJECTED",message:`Promotion blocked: ${acceptance.reason}`});
+        } else {
+          result={...result,acceptance};
+        }
+      }
       progress({phase:"REPAIR_OR_PROMOTION",status:"COMPLETED",message:`Evaluation result: ${result.status}`});
       await governance.transition("PROMOTION_CHECK",{status:result.status});
       if(result.status==="PROMOTED") {
