@@ -67,3 +67,5 @@ test("lease store validates namespace and heartbeat metadata",async()=>{const po
 test("lease release rejects blank and non-string credentials",async()=>{const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});assert.equal(await store.release({owner:" ",token:"t"}),false);assert.equal(await store.release({owner:"worker",token:" "}),false);assert.equal(await store.release({owner:7,token:"t"}),false);});
 
 test("lease store trims owner names on acquire",async()=>{const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});const lease=await store.acquire({owner:"  worker-z  "});assert.equal(lease.owner,"worker-z");});
+
+test("lease store initialization is shared across concurrent callers",async()=>{let creates=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")){creates++;await new Promise(r=>setTimeout(r,5));}return {rows:[],rowCount:0};}};const store=new PostgresLeaseStore({pool,ttlMs:1000});await Promise.all([store.initialize(),store.initialize(),store.initialize()]);assert.equal(creates,1);});
