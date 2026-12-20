@@ -32,6 +32,7 @@ export class PostgresTaskQueue {
         attempts INTEGER NOT NULL DEFAULT 0,
         available_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         locked_by TEXT,
+        lease_token TEXT,
         locked_until TIMESTAMPTZ,
         result JSONB,
         error TEXT,
@@ -44,6 +45,7 @@ export class PostgresTaskQueue {
     `);
     await this.pool.query(`ALTER TABLE jora_jobs ADD COLUMN IF NOT EXISTS max_attempts INTEGER NOT NULL DEFAULT 3`);
     await this.pool.query(`ALTER TABLE jora_jobs ADD COLUMN IF NOT EXISTS backoff_ms INTEGER NOT NULL DEFAULT 1000`);
+    await this.pool.query(`ALTER TABLE jora_jobs ADD COLUMN IF NOT EXISTS lease_token TEXT`);
     await this.pool.query(`
       CREATE INDEX IF NOT EXISTS jora_jobs_claim_idx
       ON jora_jobs(namespace,status,available_at,created_at)
@@ -75,6 +77,7 @@ export class PostgresTaskQueue {
   async claim({workerId}={}) {
     if(typeof workerId!=="string"||!workerId.trim())throw new Error("workerId must be a non-empty string");
     await this.initialize();
+    const leaseToken=randomUUID();
     const client=this.pool.connect ? await this.pool.connect() : this.pool;
     try {
       if(client.query===this.pool.query) {
@@ -87,11 +90,11 @@ export class PostgresTaskQueue {
             FOR UPDATE SKIP LOCKED
           )
           UPDATE jora_jobs j
-          SET status='RUNNING',attempts=j.attempts+1,locked_by=$2,
+          SET status='RUNNING',attempts=j.attempts+1,locked_by=$2,lease_token=$4,
               locked_until=NOW()+($3 * INTERVAL '1 millisecond'),updated_at=NOW()
           FROM candidate
           WHERE j.id=candidate.id
-          RETURNING j.*`,[this.namespace,workerId.trim(),this.leaseMs]);
+          RETURNING j.*`,[this.namespace,workerId.trim(),this.leaseMs,leaseToken]);
         return result.rows[0]??null;
       }
       await client.query("BEGIN");
@@ -102,9 +105,9 @@ export class PostgresTaskQueue {
       if(!result.rows.length){await client.query("COMMIT");return null;}
       const row=result.rows[0];
       const updated=await client.query(
-        `UPDATE jora_jobs SET status='RUNNING',attempts=attempts+1,locked_by=$2,
+        `UPDATE jora_jobs SET status='RUNNING',attempts=attempts+1,locked_by=$2,lease_token=$4,
          locked_until=NOW()+($3 * INTERVAL '1 millisecond'),updated_at=NOW()
-         WHERE id=$1 RETURNING *`,[row.id,workerId.trim(),this.leaseMs]);
+         WHERE id=$1 RETURNING *`,[row.id,workerId.trim(),this.leaseMs,leaseToken]);
       await client.query("COMMIT");
       return updated.rows[0]??null;
     } catch(error) {
@@ -115,36 +118,38 @@ export class PostgresTaskQueue {
     }
   }
 
-  async complete({id,workerId,result=null}={}) {
+  async complete({id,workerId,leaseToken,result=null}={}) {
     if(typeof id!=="string"||!id.trim())throw new Error("job id is required");
     if(typeof workerId!=="string"||!workerId.trim())throw new Error("workerId must be a non-empty string");
+    if(typeof leaseToken!=="string"||!leaseToken.trim())throw new Error("leaseToken is required");
     if(result!==null&&(typeof result!=="object"||Array.isArray(result)))throw new Error("result must be an object or null");
     await this.initialize();
     const r=await this.pool.query(
       `UPDATE jora_jobs SET status='SUCCEEDED',result=$3::jsonb,error=NULL,
-       locked_by=NULL,locked_until=NULL,finished_at=NOW(),updated_at=NOW()
-       WHERE id=$1 AND namespace=$4 AND locked_by=$2 AND status='RUNNING' AND locked_until>NOW() RETURNING *`,
-      [id.trim(),workerId.trim(),serializeJson(result,"result"),this.namespace]
+       locked_by=NULL,lease_token=NULL,locked_until=NULL,finished_at=NOW(),updated_at=NOW()
+       WHERE id=$1 AND namespace=$4 AND locked_by=$2 AND lease_token=$5 AND status='RUNNING' AND locked_until>NOW() RETURNING *`,
+      [id.trim(),workerId.trim(),serializeJson(result,"result"),this.namespace,leaseToken.trim()]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
     return r.rows[0];
   }
 
-  async fail({id,workerId,error,retry=true}={}) {
+  async fail({id,workerId,leaseToken,error,retry=true}={}) {
     if(typeof id!=="string"||!id.trim())throw new Error("job id is required");
     if(typeof workerId!=="string"||!workerId.trim())throw new Error("workerId must be a non-empty string");
+    if(typeof leaseToken!=="string"||!leaseToken.trim())throw new Error("leaseToken is required");
     if(typeof retry!=="boolean")throw new Error("retry must be a boolean");
     if(error!==undefined&&typeof error!=="string")throw new Error("error must be a string");
     await this.initialize();
     const r=await this.pool.query(
       `UPDATE jora_jobs SET
        status=CASE WHEN $3 AND attempts < max_attempts THEN 'QUEUED' ELSE 'DEAD_LETTER' END,
-       error=$4,locked_by=NULL,locked_until=NULL,
+       error=$4,locked_by=NULL,lease_token=NULL,locked_until=NULL,
        available_at=CASE WHEN $3 AND attempts < max_attempts THEN NOW() + (backoff_ms * POWER(2,GREATEST(attempts-1,0)) * INTERVAL '1 millisecond') ELSE available_at END,
        finished_at=CASE WHEN $3 AND attempts < max_attempts THEN NULL ELSE NOW() END,
        updated_at=NOW()
-       WHERE id=$1 AND namespace=$5 AND locked_by=$2 AND status='RUNNING' AND locked_until>NOW() RETURNING *`,
-      [id.trim(),workerId.trim(),retry,error??"job failed",this.namespace]
+       WHERE id=$1 AND namespace=$5 AND locked_by=$2 AND lease_token=$6 AND status='RUNNING' AND locked_until>NOW() RETURNING *`,
+      [id.trim(),workerId.trim(),retry,error??"job failed",this.namespace,leaseToken.trim()]
     );
     if(!r.rows.length) throw new Error("job lease is not owned by worker");
     return r.rows[0];
@@ -178,7 +183,7 @@ export class PostgresTaskQueue {
     const r=await this.pool.query(
       `UPDATE jora_jobs SET
        status=CASE WHEN attempts >= max_attempts THEN 'DEAD_LETTER' ELSE 'QUEUED' END,
-       locked_by=NULL,locked_until=NULL,
+       locked_by=NULL,lease_token=NULL,locked_until=NULL,
        available_at=CASE WHEN attempts >= max_attempts THEN available_at
          ELSE NOW() + (backoff_ms * POWER(2,GREATEST(attempts-1,0)) * INTERVAL '1 millisecond') END,
        finished_at=CASE WHEN attempts >= max_attempts THEN NOW() ELSE NULL END,
