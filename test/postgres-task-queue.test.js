@@ -77,3 +77,5 @@ test("queue close is safe when pool has no end method",async()=>{const q=new Pos
 test("queue initialize can retry after a transient schema failure",async()=>{let calls=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")&&calls++===0)throw new Error("temporary db error");return {rows:[]};}};const q=new PostgresTaskQueue({pool});await assert.rejects(()=>q.initialize(),/temporary db error/);await assert.doesNotReject(()=>q.initialize());assert.equal(q.initialized,true);});
 
 test("queue complete rejects expired or mismatched leases",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});await q.claim({workerId:"owner"});await assert.rejects(()=>q.complete({id:j.id,workerId:"other"}),/lease is not owned/);});
+
+test("queue fail rejects expired or mismatched leases",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});await q.claim({workerId:"owner"});await assert.rejects(()=>q.fail({id:j.id,workerId:"other",error:"boom"}),/lease is not owned/);});
