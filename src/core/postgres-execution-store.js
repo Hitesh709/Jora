@@ -9,6 +9,8 @@ export class PostgresExecutionStore {
   }
   async initialize(){
     if(this.initialized)return;
+    if(this.initializing)return this.initializing;
+    this.initializing=(async()=>{
     await this.pool.query(`CREATE TABLE IF NOT EXISTS jora_executions (
       id TEXT PRIMARY KEY, namespace TEXT NOT NULL, task_id TEXT NOT NULL, agent_id TEXT NOT NULL,
       input JSONB NOT NULL DEFAULT '{}'::jsonb, status TEXT NOT NULL,
@@ -17,6 +19,8 @@ export class PostgresExecutionStore {
     await this.pool.query(`CREATE INDEX IF NOT EXISTS jora_executions_namespace_created_idx
       ON jora_executions(namespace,created_at DESC)`);
     this.initialized=true;
+    })();
+    try{await this.initializing;}finally{this.initializing=null;}
   }
   async create({taskId="command",agentId="jora-master",input={}}={}){
     if(typeof taskId!=="string"||!taskId.trim())throw new Error("taskId must be a non-empty string");
