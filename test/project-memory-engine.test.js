@@ -38,3 +38,8 @@ test("Phase 3.9 persists memory and bounded history",async()=>{
   assert.equal(context.status,"MEMORY_AVAILABLE");
   assert.equal(context.comparison.changed,false);
 });
+
+
+test("fails safely on corrupt project memory instead of treating it as missing",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"jora-memory-corrupt-"));await fs.mkdir(path.join(root,".jora"),{recursive:true});await fs.writeFile(path.join(root,".jora","project-memory.json"),"{broken json");await assert.rejects(loadProjectMemory(root),/Corrupt JORA persistence file.*project-memory\.json/);await fs.rm(root,{recursive:true,force:true});
+});
