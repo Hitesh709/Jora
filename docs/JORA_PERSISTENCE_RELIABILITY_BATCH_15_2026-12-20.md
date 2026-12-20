@@ -109,3 +109,8 @@ Source and tests committed; latest GitHub Actions run must finish on the final r
 18. Add durable idempotency keys for job enqueue requests.
 19. Add metrics for queue age, lease expiry, retries and dead-letter counts.
 20. Record real Neon restart/claim/recovery acceptance evidence before production-ready claims.
+
+
+### Worker integration follow-up
+A repo-wide search found the durable worker was claiming PostgreSQL queue jobs but not forwarding lease credentials on completion/failure. Updated `src/core/durable-worker.js` to pass `queuedJob.lease_token` on both paths. This is required for the new adapter contract and closes the integration gap in the fencing change.
+- Commit: `59146f4d5ec579c8d578c77d762ae15b2cbd00c6`
