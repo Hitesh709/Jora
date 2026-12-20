@@ -60,7 +60,7 @@ export class PostgresLeaseStore {
     if(typeof owner!=="string"||!owner.trim()||typeof token!=="string"||!token.trim()) return false;
     if(metadata!==undefined&&(!metadata||typeof metadata!=="object"||Array.isArray(metadata)))throw new Error("metadata must be an object");
     await this.initialize();
-    const params=[this.namespace,owner,token,this.ttlMs];
+    const params=[this.namespace,owner.trim(),token.trim(),this.ttlMs];
     const metadataSql=metadata===undefined ? "" : ", metadata=$5::jsonb";
     if(metadata!==undefined) params.push(JSON.stringify(metadata));
     const result=await this.pool.query(
