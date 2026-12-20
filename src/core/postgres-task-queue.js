@@ -3,7 +3,8 @@ import {randomUUID} from "node:crypto";
 export class PostgresTaskQueue {
   constructor({pool,namespace="jora",leaseMs=120_000}={}) {
     if(!pool?.query) throw new Error("pool with query() is required");
-    if(!namespace) throw new Error("namespace is required");
+    if(typeof namespace!=="string"||!namespace.trim()) throw new Error("namespace must be a non-empty string");
+    if(!Number.isSafeInteger(leaseMs)||leaseMs<1000||leaseMs>86400000) throw new Error("leaseMs must be an integer from 1000 to 86400000");
     this.pool=pool;
     this.namespace=namespace;
     this.leaseMs=leaseMs;
