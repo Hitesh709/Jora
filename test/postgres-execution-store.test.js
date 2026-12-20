@@ -27,7 +27,7 @@ test("execution store trims task and agent identifiers",async()=>{const store=ne
 
 test("execution store trims identifiers on append, finish and get",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});const e=await store.create();assert.equal((await store.get(" "+e.id+" ")).id,e.id);await store.append(" "+e.id+" ",{type:"TRIM_TEST"});assert.equal((await store.finish(" "+e.id+" ","SUCCEEDED")).status,"SUCCEEDED");});
 
-test("execution store close delegates to pool shutdown",async()=>{let ended=0;const s=new PostgresExecutionStore({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}}});await s.close();assert.equal(ended,1);});
+test("execution store does not close caller-owned pools by default",async()=>{let ended=0;const s=new PostgresExecutionStore({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}}});await s.close();assert.equal(ended,0);const owned=new PostgresExecutionStore({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}},ownsPool:true});await owned.close();assert.equal(ended,1);});
 
 test("execution close is safe when pool has no end method",async()=>{const s=new PostgresExecutionStore({pool:{query:async()=>({rows:[]})}});await assert.doesNotReject(()=>s.close());});
 
