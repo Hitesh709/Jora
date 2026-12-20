@@ -33,19 +33,22 @@ export class PersistentProjectStateStore {
   async save(projectId,state) {
     const key=keyOf(projectId||state?.project);
     if(!key) return undefined;
-    const db=await this._read();
     const normalized=normalizeProjectState(state);
     const record={projectId:key,updatedAt:new Date().toISOString(),state:normalized};
-    db.projects[key]=record;
-    const entries=Object.entries(db.projects).sort((a,b)=>String(a[1]?.updatedAt||"").localeCompare(String(b[1]?.updatedAt||"")));
-    db.projects=Object.fromEntries(entries.slice(-this.maxRecords));
-    await this.store.write(db);
+    await this.store.mutate({projects:{}},db=>{
+      db.projects=db?.projects&&typeof db.projects==="object"?db.projects:{};
+      db.projects[key]=record;
+      const entries=Object.entries(db.projects).sort((a,b)=>String(a[1]?.updatedAt||"").localeCompare(String(b[1]?.updatedAt||"")));
+      db.projects=Object.fromEntries(entries.slice(-this.maxRecords));
+      return db;
+    });
     return structuredClone(record);
   }
 
   async list({limit=50}={}) {
+    if(!Number.isSafeInteger(limit)||limit<1||limit>500)throw new Error("limit must be an integer from 1 to 500");
     const db=await this._read();
-    return Object.values(db.projects).sort((a,b)=>String(b?.updatedAt||"").localeCompare(String(a?.updatedAt||""))).slice(0,Math.max(1,Number(limit)||50));
+    return Object.values(db.projects).sort((a,b)=>String(b?.updatedAt||"").localeCompare(String(a?.updatedAt||""))).slice(0,limit);
   }
 }
 
