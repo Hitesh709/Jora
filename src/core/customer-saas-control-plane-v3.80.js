@@ -9,7 +9,7 @@ export class CustomerIdentityDirectory {
   async create({tenantId,email,role="member",name=""}={}) {
     if(!tenantId||!email?.trim()) throw new Error("tenantId and email are required");
     const user={id:"customer_user_"+randomUUID(),tenantId,email:email.trim().toLowerCase(),name,role,status:"ACTIVE",createdAt:new Date().toISOString()};
-    this.users.push(user);await this.save();return user;
+    this.users.push(user);try{await this.save();return user;}catch(error){this.users=this.users.filter(item=>item.id!==user.id);throw error;}
   }
   list({tenantId,limit=100}={}){return this.users.filter(x=>!tenantId||x.tenantId===tenantId).slice(-limit).reverse();}
 }
@@ -21,7 +21,7 @@ export class CustomerApiKeyManager {
   async issue({tenantId,projectId,name="api-key"}={}) {
     const secret="jora_"+randomUUID().replaceAll("-","");
     const key={id:"key_"+randomUUID(),tenantId,projectId,name,status:"ACTIVE",createdAt:new Date().toISOString(),secretPrefix:secret.slice(0,12),secretHash:hashSecret(secret)};
-    this.keys.push(key);await this.save();const {secretHash,...safe}=key;return {...safe,secret};
+    this.keys.push(key);try{await this.save();}catch(error){this.keys=this.keys.filter(item=>item.id!==key.id);throw error;}const {secretHash,...safe}=key;return {...safe,secret};
   }
   async authenticate(secret){
     if(!secret?.trim()) return null;
@@ -32,7 +32,7 @@ export class CustomerApiKeyManager {
     if(key.secretHash===legacy){key.secretHash=hashed;key.secretPrefix=secret.trim().slice(0,12);await this.save();}
     return {id:key.id,tenantId:key.tenantId,projectId:key.projectId,roles:["customer"],apiKey:true,name:key.name};
   }
-  async revoke(id){const key=this.keys.find(x=>x.id===id);if(!key)return null;key.status="REVOKED";key.revokedAt=new Date().toISOString();await this.save();const {secretHash,...safe}=key;return safe;}
+  async revoke(id){const key=this.keys.find(x=>x.id===id);if(!key)return null;const previous={...key};key.status="REVOKED";key.revokedAt=new Date().toISOString();try{await this.save();}catch(error){Object.assign(key,previous);throw error;}const {secretHash,...safe}=key;return safe;}
   list({tenantId,projectId}={}){return this.keys.filter(x=>(!tenantId||x.tenantId===tenantId)&&(!projectId||x.projectId===projectId)).map(({secretHash,...safe})=>safe);}
 }
 
