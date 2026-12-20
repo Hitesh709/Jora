@@ -53,15 +53,22 @@ export class PostgresProjectStateStore {
     if(!key) return undefined;
     await this.initialize();
     const normalized=normalizeProjectState(state);
-    const result=await this.pool.query(`INSERT INTO jora_project_states(namespace,project_id,state,updated_at)
-      VALUES($1,$2,$3::jsonb,NOW())
-      ON CONFLICT(namespace,project_id) DO UPDATE SET state=EXCLUDED.state,updated_at=NOW()
-      RETURNING project_id,state,updated_at`,[this.namespace,key,serializeJson(normalized,"project state")]);
-    await this.pool.query(`DELETE FROM jora_project_states WHERE namespace=$1 AND project_id IN (
-      SELECT project_id FROM jora_project_states WHERE namespace=$1 ORDER BY updated_at DESC OFFSET $2
-    )`,[this.namespace,this.maxRecords]);
-    const row=result.rows[0];
-    return {projectId:row.project_id,state:row.state,updatedAt:new Date(row.updated_at).toISOString()};
+    const client=this.pool.connect?await this.pool.connect():this.pool;
+    const release=client!==this.pool&&typeof client.release==="function";
+    try{
+      await client.query("BEGIN");
+      const result=await client.query(`INSERT INTO jora_project_states(namespace,project_id,state,updated_at)
+        VALUES($1,$2,$3::jsonb,NOW())
+        ON CONFLICT(namespace,project_id) DO UPDATE SET state=EXCLUDED.state,updated_at=NOW()
+        RETURNING project_id,state,updated_at`,[this.namespace,key,serializeJson(normalized,"project state")]);
+      await client.query(`DELETE FROM jora_project_states WHERE namespace=$1 AND project_id IN (
+        SELECT project_id FROM jora_project_states WHERE namespace=$1 ORDER BY updated_at DESC OFFSET $2
+      )`,[this.namespace,this.maxRecords]);
+      await client.query("COMMIT");
+      const row=result.rows[0];
+      return {projectId:row.project_id,state:row.state,updatedAt:new Date(row.updated_at).toISOString()};
+    }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error;}
+    finally{if(release)client.release();}
   }
 
   async list({limit=50}={}) {
