@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PostgresLeaseStore} from "../src/core/postgres-lease-store.js";
+import {PostgresLeaseStore,createPostgresLeaseStore} from "../src/core/postgres-lease-store.js";
 
 function fakePool() {
   const rows=[];
@@ -72,7 +72,7 @@ test("lease store initialization is shared across concurrent callers",async()=>{
 
 test("lease store trims owner and token on heartbeat and release",async()=>{const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});const lease=await store.acquire({owner:"worker"});assert.equal(await store.heartbeat({owner:" worker ",token:" "+lease.token+" "}),true);assert.equal(await store.release({owner:" worker ",token:" "+lease.token+" "}),true);});
 
-test("lease store close delegates to pool shutdown",async()=>{let ended=0;const s=new PostgresLeaseStore({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}},ttlMs:1000});await s.close();assert.equal(ended,1);});
+test("lease store does not close caller-owned pools",async()=>{let ended=0;const pool={query:async()=>({rows:[]}),end:async()=>{ended++;}};const s=new PostgresLeaseStore({pool,ttlMs:1000});await s.close();assert.equal(ended,0);});
 
 test("lease release trims owner and token credentials",async()=>{const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});const lease=await store.acquire({owner:"worker"});assert.equal(await store.release({owner:" worker ",token:" "+lease.token+" "}),true);});
 
@@ -81,3 +81,11 @@ test("lease close is safe when pool has no end method",async()=>{const s=new Pos
 test("lease initialize can retry after a transient schema failure",async()=>{let calls=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")&&calls++===0)throw new Error("temporary db error");return {rows:[]};}};const s=new PostgresLeaseStore({pool,ttlMs:1000});await assert.rejects(()=>s.initialize(),/temporary db error/);await assert.doesNotReject(()=>s.initialize());assert.equal(s.initialized,true);});
 
 test("lease heartbeat rejects a mismatched token",async()=>{const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});await store.acquire({owner:"worker"});assert.equal(await store.heartbeat({owner:"worker",token:"wrong"}),false);});
+
+test("lease store rejects circular metadata before issuing SQL",async()=>{let writes=0;const pool={query:async(sql)=>{if(sql.startsWith("INSERT"))writes++;return {rows:[],rowCount:0};}};const store=new PostgresLeaseStore({pool,ttlMs:1000});const metadata={};metadata.self=metadata;await assert.rejects(()=>store.acquire({owner:"worker",metadata}),/metadata must be JSON serializable/);assert.equal(writes,0);});
+
+test("lease heartbeat rejects circular metadata before issuing SQL",async()=>{let writes=0;const pool={query:async(sql)=>{if(sql.startsWith("UPDATE"))writes++;return {rows:[],rowCount:0};}};const store=new PostgresLeaseStore({pool,ttlMs:1000});const metadata={};metadata.self=metadata;await assert.rejects(()=>store.heartbeat({owner:"worker",token:"token",metadata}),/metadata must be JSON serializable/);assert.equal(writes,0);});
+
+test("lease factory validates connection pool size",async()=>{await assert.rejects(()=>createPostgresLeaseStore({connectionString:"postgres://unused",maxConnections:0}),/maxConnections must be an integer from 1 to 100/);await assert.rejects(()=>createPostgresLeaseStore({connectionString:"postgres://unused",maxConnections:1.5}),/maxConnections must be an integer from 1 to 100/);});
+
+test("owned lease pool is closed by store close",async()=>{let ended=0;const s=new PostgresLeaseStore({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}},ttlMs:1000,ownsPool:true});await s.close();assert.equal(ended,1);});
