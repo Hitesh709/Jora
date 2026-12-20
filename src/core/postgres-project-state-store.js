@@ -34,7 +34,7 @@ export class PostgresProjectStateStore {
 
   async get(projectId) {
     if(typeof projectId!=="string")throw new Error("projectId must be a string");
-    const key=keyOf(projectId);
+    const key=keyOf(projectId.trim());
     if(!key) return undefined;
     await this.initialize();
     const result=await this.pool.query("SELECT project_id,state,updated_at FROM jora_project_states WHERE namespace=$1 AND project_id=$2",[this.namespace,key]);
@@ -45,7 +45,7 @@ export class PostgresProjectStateStore {
   async save(projectId,state) {
     if(projectId!==undefined&&projectId!==null&&typeof projectId!=="string")throw new Error("projectId must be a string");
     if(!state||typeof state!=="object"||Array.isArray(state))throw new Error("project state must be an object");
-    const key=keyOf(projectId||state?.project);
+    const key=keyOf(projectId?.trim()||state?.project);
     if(!key) return undefined;
     await this.initialize();
     const normalized=normalizeProjectState(state);
