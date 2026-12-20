@@ -75,3 +75,5 @@ test("lease store trims owner and token on heartbeat and release",async()=>{cons
 test("lease store close delegates to pool shutdown",async()=>{let ended=0;const s=new PostgresLeaseStore({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}},ttlMs:1000});await s.close();assert.equal(ended,1);});
 
 test("lease release trims owner and token credentials",async()=>{const store=new PostgresLeaseStore({pool:fakePool(),ttlMs:1000});const lease=await store.acquire({owner:"worker"});assert.equal(await store.release({owner:" worker ",token:" "+lease.token+" "}),true);});
+
+test("lease close is safe when pool has no end method",async()=>{const s=new PostgresLeaseStore({pool:{query:async()=>({rows:[]})},ttlMs:1000});await assert.doesNotReject(()=>s.close());});
