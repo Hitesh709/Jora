@@ -43,7 +43,7 @@ JORA_MODEL=<local-model>
 OPENAI_API_KEY=ollama
 ```
 
-The exact hostname depends on where Jora runs. A cloud-hosted Railway Jora instance cannot automatically reach a user's laptop-local Ollama server.
+The exact hostname depends on where Jora runs. A serverless Vercel deployment cannot automatically reach a user's laptop-local Ollama server; use a reachable hosted inference endpoint or a separately hosted Jora runtime.
 
 ## Product rule
 
