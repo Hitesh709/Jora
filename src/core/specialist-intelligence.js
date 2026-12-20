@@ -8,7 +8,7 @@ export class AgentCapabilityRegistry {
 
 export class AgentRoutingEngine {
   constructor({registry,capabilityRegistry=null}={}){this.registry=registry;this.capabilityRegistry=capabilityRegistry??new AgentCapabilityRegistry({registry});}
-  route({requiredCapabilities=[],exclude=[]}={}){const blocked=new Set(exclude);return this.registry.list({status:"ACTIVE"}).filter(a=>!blocked.has(a.id)).map(agent=>({...agent,routingScore:this.capabilityRegistry.score(agent,{requirements:requiredCapabilities})})).filter(a=>a.routingScore>0).sort((a,b)=>b.routingScore-a.routingScore);}
+  route({requiredCapabilities=[],exclude=[]}={}){const blocked=new Set(exclude);return this.registry.list({status:"ACTIVE"}).filter(a=>!blocked.has(a.id)).map(agent=>({...agent,routingScore:this.capabilityRegistry.score(agent,{requirements:requiredCapabilities})})).filter(a=>a.routingScore>0&&requiredCapabilities.every(cap=>(a.capabilities??[]).includes(cap))).sort((a,b)=>b.routingScore-a.routingScore);}
 }
 
 export class AgentNegotiationProtocol {
