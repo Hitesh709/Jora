@@ -40,3 +40,12 @@ test("project state store rejects non-JSON normalized state",async()=>{const sto
 test("project state store factory validates pool size before connecting",async()=>{await assert.rejects(()=>createPostgresProjectStateStore({connectionString:"postgres://unused",maxConnections:-1}),/maxConnections must be an integer/);});
 
 test("project state store factory accepts a custom retention limit",async()=>{assert.equal(new PostgresProjectStateStore({pool:{query:async()=>({rows:[]})},maxRecords:40}).maxRecords,40);});
+test("project state save rolls back write when retention pruning fails",async()=>{
+  const statements=[];
+  const pool={query:async(sql)=>{statements.push(sql);if(sql.startsWith("INSERT INTO jora_project_states"))return {rows:[{project_id:"p",state:{project:"p"},updated_at:new Date()}]};if(sql.startsWith("DELETE FROM jora_project_states"))throw new Error("prune failed");return {rows:[]};}};
+  const store=new PostgresProjectStateStore({pool});
+  await assert.rejects(()=>store.save("p",{project:"p"}),/prune failed/);
+  assert.ok(statements.includes("BEGIN"));
+  assert.ok(statements.includes("ROLLBACK"));
+  assert.ok(!statements.includes("COMMIT"));
+});
