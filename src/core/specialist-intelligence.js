@@ -32,7 +32,13 @@ export class CollaborativeReviewGraph {
   constructor({registry}={}){this.registry=registry;}
   create({artifact,reviewerCapabilities=["quality","security"],challenger=true}={}){const reviewers=new AgentRoutingEngine({registry:this.registry}).route({requiredCapabilities:reviewerCapabilities});return {artifact,reviewers:reviewers.slice(0,3).map(x=>x.id),challenger:challenger?reviewers[0]?.id??null:null,decisions:[]};}
   decide(graph,{agentId,decision,reason=""}={}){const next=clone(graph);next.decisions.push({agentId,decision,reason,at:new Date().toISOString()});return next;}
-  approved(graph){return graph.decisions.length>0&&graph.decisions.every(x=>x.decision==="APPROVE");}
+  approved(graph){
+    const reviewers=[...new Set(graph?.reviewers??[])];
+    if(reviewers.length===0)return false;
+    const decisions=graph?.decisions??[];
+    if(decisions.some(x=>!reviewers.includes(x.agentId)||x.decision!=="APPROVE"))return false;
+    return reviewers.every(id=>decisions.some(x=>x.agentId===id&&x.decision==="APPROVE"));
+  }
 }
 
 export class AgentQualityGate {
