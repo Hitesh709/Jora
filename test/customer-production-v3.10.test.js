@@ -9,7 +9,7 @@ test("v3.10 customer mission runs understanding -> architecture -> DAG -> delive
   const execution={
     externalExecution:{},
     testRunner:{},
-    deploymentClients:{railway:{}},
+    deploymentClients:{vercel:{}},
     healthVerifier:{},
     recovery:{},
     async control(input){calls.push(["control",input.operation]);return {ready:true,status:"READY"};},
