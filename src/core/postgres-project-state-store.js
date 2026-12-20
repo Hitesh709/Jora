@@ -15,6 +15,8 @@ export class PostgresProjectStateStore {
     this.initialized=false;
   }
 
+  async close() { if (typeof this.pool.end === "function") await this.pool.end(); }
+
   async initialize() {
     if(this.initialized) return;
     if(this.initializing) return this.initializing;
