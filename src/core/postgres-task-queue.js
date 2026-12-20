@@ -4,17 +4,18 @@ function serializeJson(value,label){try{const json=JSON.stringify(value);if(json
 function validateMaxConnections(value){if(!Number.isSafeInteger(value)||value<1||value>100)throw new Error("maxConnections must be an integer from 1 to 100");}
 
 export class PostgresTaskQueue {
-  constructor({pool,namespace="jora",leaseMs=120_000}={}) {
+  constructor({pool,namespace="jora",leaseMs=120_000,ownsPool=false}={}) {
     if(!pool?.query) throw new Error("pool with query() is required");
     if(typeof namespace!=="string"||!namespace.trim()) throw new Error("namespace must be a non-empty string");
     if(!Number.isSafeInteger(leaseMs)||leaseMs<1000||leaseMs>86400000) throw new Error("leaseMs must be an integer from 1000 to 86400000");
     this.pool=pool;
+    this.ownsPool=ownsPool===true;
     this.namespace=namespace.trim();
     this.leaseMs=leaseMs;
     this.initialized=false;
   }
 
-  async close() { if (typeof this.pool.end === "function") await this.pool.end(); }
+  async close() { if (this.ownsPool && typeof this.pool.end === "function") await this.pool.end(); }
 
   async initialize() {
     if(this.initialized) return;
@@ -194,7 +195,7 @@ export async function createPostgresTaskQueue({connectionString,namespace,leaseM
   validateMaxConnections(maxConnections);
   const {Pool}=await import("pg");
   const pool=new Pool({connectionString,max:maxConnections});
-  const queue=new PostgresTaskQueue({pool,namespace,leaseMs});
+  const queue=new PostgresTaskQueue({pool,namespace,leaseMs,ownsPool:true});
   await queue.initialize();
   return queue;
 }
