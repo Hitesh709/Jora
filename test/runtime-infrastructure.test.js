@@ -49,7 +49,7 @@ test("Jora runtime creates an isolated candidate before each execution",async()=
   const calls=[];
   const runtime=new JoraRuntime({
     builder:{build:async x=>{calls.push(["build",x.context.candidate.branch]);return {project:{id:"candidate"}};}},
-    controller:{run:async x=>{calls.push(["run",x.context.built.project.id]);return {status:"PROMOTED"};},stop(){}},
+    controller:{run:async x=>{calls.push(["run",x.context.built.project.id]);return {status:"PROMOTED",champion:{id:"candidate"},results:[{status:"PROMOTED",security:{passed:true},promotion:{status:"PROMOTED",candidate:{id:"candidate"},ci:{passed:true}}}]};},stop(){}},
     repository:{baseBranch:"main",prepareCandidate:async id=>({branch:"jora/candidate-"+id,base:"base-sha"})}
   });
   const result=await runtime.execute({command:"build agent",context:{taskId:"t1"}});
@@ -62,7 +62,7 @@ test("Jora runtime connects build and autonomous controller",async()=> {
   const calls=[];
   const runtime=new JoraRuntime({
     builder:{build:async x=>{calls.push(["build",x.command]); return {project:{id:"p"}};}},
-    controller:{run:async x=>{calls.push(["run",x.command]); return {status:"PROMOTED"};},stop(){}}
+    controller:{run:async x=>{calls.push(["run",x.command]); return {status:"PROMOTED",champion:{id:"candidate"},results:[{status:"PROMOTED",security:{passed:true},promotion:{status:"PROMOTED",candidate:{id:"candidate"},ci:{passed:true}}}]};},stop(){}}
   });
   const result=await runtime.execute({command:"build agent"});
   assert.equal(result.status,"PROMOTED"); assert.deepEqual(calls,[["build","build agent"],["run","build agent"]]);
