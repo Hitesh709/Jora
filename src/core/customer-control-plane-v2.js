@@ -11,7 +11,7 @@ export class CustomerTenantRegistry {
     this.tenants.set(id,tenant); try { await this.persist(); return tenant; } catch(error) { this.tenants.delete(id); throw error; }
   }
   async get(id){return this.tenants.get(id)||null;}
-  async suspend(id,reason="operator action"){const t=await this.get(id);if(!t)return null;const updated={...t,status:"SUSPENDED",reason,updatedAt:new Date().toISOString()};if(this.store?.updateItemById)await this.store.updateItemById(id,updated);else{Object.assign(t,updated);try{await this.persist();}catch(error){Object.assign(t,{...updated,status:t.status,reason:t.reason,updatedAt:t.updatedAt});throw error;}}Object.assign(t,updated);return t;}
+  async suspend(id,reason="operator action"){const t=await this.get(id);if(!t)return null;const previous={...t};const updated={...t,status:"SUSPENDED",reason,updatedAt:new Date().toISOString()};if(this.store?.updateItemById){const saved=await this.store.updateItemById(id,updated);if(!saved)throw new Error("durable tenant not found: "+id);}else{Object.assign(t,updated);try{await this.persist();}catch(error){Object.assign(t,previous);throw error;}}Object.assign(t,updated);return t;}
   async persist(){await storeWrite(this.store,[...this.tenants.values()]);}
   list(){return [...this.tenants.values()];}
 }
@@ -31,7 +31,7 @@ export class ProjectRegistry {
     this.projects.set(id,project); try { await this.persist(); return project; } catch(error) { this.projects.delete(id); throw error; }
   }
   get(id){return this.projects.get(id)||null;}
-  async attachRepository(id,repository){const p=this.projects.get(id);if(!p)return null;const updated={...p,repository,updatedAt:new Date().toISOString()};if(this.store?.updateItemById)await this.store.updateItemById(id,updated);else{const previous={...p};Object.assign(p,updated);try{await this.persist();}catch(error){Object.assign(p,previous);throw error;}}Object.assign(p,updated);return p;}
+  async attachRepository(id,repository){const p=this.projects.get(id);if(!p)return null;const updated={...p,repository,updatedAt:new Date().toISOString()};if(this.store?.updateItemById){const saved=await this.store.updateItemById(id,updated);if(!saved)throw new Error("durable project not found: "+id);}else{const previous={...p};Object.assign(p,updated);try{await this.persist();}catch(error){Object.assign(p,previous);throw error;}}Object.assign(p,updated);return p;}
   list(tenantId){return [...this.projects.values()].filter(p=>!tenantId||p.tenantId===tenantId);}
   async persist(){await storeWrite(this.store,[...this.projects.values()]);}
 }
@@ -92,7 +92,7 @@ export class CustomerMissionManager {
     if(this.store?.removeItemById)await this.store.removeItemById(id);else{this.missions.delete(id);try{await this.persist();}catch(error){this.missions.set(id,mission);throw error;}}
     this.missions.delete(id);return mission;
   }
-  async transition(id,status,result=null){const mission=this.missions.get(id);if(!mission)return null;const updated={...mission,status,result,updatedAt:new Date().toISOString()};if(this.store?.updateItemById)await this.store.updateItemById(id,updated);else{const previous={...mission};Object.assign(mission,updated);try{await this.persist();}catch(error){Object.assign(mission,previous);throw error;}}Object.assign(mission,updated);return mission;}
+  async transition(id,status,result=null){const mission=this.missions.get(id);if(!mission)return null;const updated={...mission,status,result,updatedAt:new Date().toISOString()};if(this.store?.updateItemById){const saved=await this.store.updateItemById(id,updated);if(!saved)throw new Error("durable mission not found: "+id);}else{const previous={...mission};Object.assign(mission,updated);try{await this.persist();}catch(error){Object.assign(mission,previous);throw error;}}Object.assign(mission,updated);return mission;}
   get(id){return this.missions.get(id)||null;}
   list(tenantId){return [...this.missions.values()].filter(m=>!tenantId||m.tenantId===tenantId);}
   async persist(){await storeWrite(this.store,[...this.missions.values()]);}
