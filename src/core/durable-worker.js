@@ -165,7 +165,7 @@ export class DurableWorker {
           const result=await this.cycle({cycle:cycleNumber,command,context});
           this.metrics?.increment("jora_worker_cycles_total",1,{status:"SUCCEEDED"});
           this.metrics?.observe("jora_worker_cycle_duration_ms",Date.now()-cycleStartedAt);
-          if(queuedJob) await this.queueStore.complete({id:queuedJob.id,workerId:this.workerId,result});
+          if(queuedJob) await this.queueStore.complete({id:queuedJob.id,workerId:this.workerId,leaseToken:queuedJob.lease_token,result});
           state=await this._read();
           state.job={
             ...(state.job??{}),
@@ -180,7 +180,7 @@ export class DurableWorker {
           await this._write(state);
         } catch(error) {
           this.metrics?.increment("jora_worker_cycles_total",1,{status:"FAILED"});
-          if(queuedJob) await this.queueStore.fail({id:queuedJob.id,workerId:this.workerId,error:error.message,retry:true}).catch(()=>{});
+          if(queuedJob) await this.queueStore.fail({id:queuedJob.id,workerId:this.workerId,leaseToken:queuedJob.lease_token,error:error.message,retry:true}).catch(()=>{});
           state=await this._read();
           state.job={
             ...(state.job??{}),
