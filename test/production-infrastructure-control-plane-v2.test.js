@@ -16,3 +16,6 @@ test("v2.67 recovery scanner loads durable stores",async()=>assert.equal((await 
 test("v2.68 resource guard enforces concurrency",()=>{const g=new RuntimeResourceGuard({maxConcurrent:1});assert.equal(g.acquire().allowed,true);assert.equal(g.acquire().allowed,false);});
 test("v2.69 config snapshot exposes runtime summary",()=>assert.equal(new RuntimeConfigSnapshot({version:"2.70.0",config:{api:{enabled:true}}}).summary().apiEnabled,true));
 test("v2.70 infrastructure control plane exposes production controls",()=>assert.equal(new ProductionInfrastructureControlPlane().status().capabilities.gracefulShutdown,true));
+
+test("startup validation rejects whitespace-only API credentials on an exposed host",()=>{for(const config of [{api:{enabled:true,host:"0.0.0.0",authToken:"   "}},{api:{enabled:true,host:"0.0.0.0",accessTokens:" \n "}}]){const r=new StartupConfigValidator().validate({config,required:[]});assert.equal(r.valid,false);assert.ok(r.missing.includes("api.auth"));}});
+test("startup validation accepts a nonblank API credential on an exposed host",()=>{const r=new StartupConfigValidator().validate({config:{api:{enabled:true,host:"0.0.0.0",authToken:"token-value"}},required:[]});assert.equal(r.valid,true);});
