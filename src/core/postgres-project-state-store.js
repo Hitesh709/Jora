@@ -38,6 +38,7 @@ export class PostgresProjectStateStore {
   }
 
   async save(projectId,state) {
+    if(!state||typeof state!=="object"||Array.isArray(state))throw new Error("project state must be an object");
     const key=keyOf(projectId||state?.project);
     if(!key) return undefined;
     await this.initialize();
