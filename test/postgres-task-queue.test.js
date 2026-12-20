@@ -73,3 +73,5 @@ test("queue trims job ids for completion, failure and lookup",async()=>{const q=
 test("queue close delegates to pool shutdown",async()=>{let ended=0;const q=new PostgresTaskQueue({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}}});await q.close();assert.equal(ended,1);});
 
 test("queue close is safe when pool has no end method",async()=>{const q=new PostgresTaskQueue({pool:{query:async()=>({rows:[]})}});await assert.doesNotReject(()=>q.close());});
+
+test("queue initialize can retry after a transient schema failure",async()=>{let calls=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")&&calls++===0)throw new Error("temporary db error");return {rows:[]};}};const q=new PostgresTaskQueue({pool});await assert.rejects(()=>q.initialize(),/temporary db error/);await assert.doesNotReject(()=>q.initialize());assert.equal(q.initialized,true);});
