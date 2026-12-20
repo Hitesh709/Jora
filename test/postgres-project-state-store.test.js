@@ -19,3 +19,5 @@ test("Postgres project store validates list limit and creates collision-resistan
 });
 
 test("Postgres project state store rejects non-object state payloads",async()=>{const pool={query:async()=>({rows:[{project_id:"p",state:{},updated_at:new Date()}],rowCount:1})};const store=new PostgresProjectStateStore({pool});await assert.rejects(()=>store.save("p",null),/project state must be an object/);await assert.rejects(()=>store.save("p",[]),/project state must be an object/);});
+
+test("Postgres project store rejects non-string identifiers",async()=>{const pool={query:async()=>({rows:[],rowCount:0})};const store=new PostgresProjectStateStore({pool});await assert.rejects(()=>store.get(123),/projectId must be a string/);await assert.rejects(()=>store.save(123,{project:"p"}),/projectId must be a string/);});
