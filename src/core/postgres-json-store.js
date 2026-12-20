@@ -26,6 +26,19 @@ export class PostgresJsonStore {
     const result=await this.pool.query("INSERT INTO jora_json_state(namespace,state_key,value,updated_at) VALUES($1,$2,$3::jsonb,NOW()) ON CONFLICT(namespace,state_key) DO UPDATE SET value=COALESCE(jora_json_state.value,'[]'::jsonb)||EXCLUDED.value,updated_at=NOW() RETURNING value",[this.namespace,this.key,JSON.stringify([item])]);
     return result.rows[0].value;
   }
+  async updateItemById(id,updated){
+    await this.initialize();
+    if(!id||!updated||typeof updated!=="object"||updated.id!==String(id))throw new Error("matching id and updated object are required");
+    const result=await this.pool.query(`UPDATE jora_json_state SET value=COALESCE((SELECT jsonb_agg(CASE WHEN entry->>'id'=$3 THEN $4::jsonb ELSE entry END) FROM jsonb_array_elements(value) AS entry),'[]'::jsonb),updated_at=NOW() WHERE namespace=$1 AND state_key=$2 AND EXISTS(SELECT 1 FROM jsonb_array_elements(value) AS entry WHERE entry->>'id'=$3) RETURNING value`,[this.namespace,this.key,String(id),JSON.stringify(updated)]);
+    return result.rows[0]?.value??null;
+  }
+  async appendUniqueItem(item,fields=[]){
+    await this.initialize();
+    if(!item||typeof item!=="object"||!item.id||!Array.isArray(fields)||!fields.length)throw new Error("item with id and unique fields are required");
+    const result=await this.pool.query(`INSERT INTO jora_json_state(namespace,state_key,value,updated_at) VALUES($1,$2,$3::jsonb,NOW()) ON CONFLICT(namespace,state_key) DO UPDATE SET value=CASE WHEN EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(jora_json_state.value,'[]'::jsonb)) AS entry WHERE ${fields.map(field=>`entry->>'${String(field).replace(/'/g,"''")}'= $4::jsonb->>'${String(field).replace(/'/g,"''")}'`).join(" AND ")}) THEN jora_json_state.value ELSE COALESCE(jora_json_state.value,'[]'::jsonb)||EXCLUDED.value END,updated_at=NOW() RETURNING value`,[this.namespace,this.key,JSON.stringify([item]),JSON.stringify(item)]);
+    const rows=result.rows[0]?.value??[];
+    return rows.find(row=>fields.every(field=>row[field]===item[field]))??item;
+  }
   async removeItemById(id){
     await this.initialize();
     const result=await this.pool.query("UPDATE jora_json_state SET value=COALESCE((SELECT jsonb_agg(item) FROM jsonb_array_elements(value) AS item WHERE item->>'id'<>$3),'[]'::jsonb),updated_at=NOW() WHERE namespace=$1 AND state_key=$2 RETURNING value",[this.namespace,this.key,String(id)]);
