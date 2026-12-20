@@ -29,7 +29,7 @@ export class CustomerApiKeyManager {
     const legacy=Buffer.from(secret.trim()).toString("base64");
     const key=this.keys.find(x=>x.status==="ACTIVE" && (x.secretHash===hashed || x.secretHash===legacy));
     if(!key) return null;
-    if(key.secretHash===legacy){key.secretHash=hashed;key.secretPrefix=secret.trim().slice(0,12);await this.save();}
+    if(key.secretHash===legacy){const previous={...key};key.secretHash=hashed;key.secretPrefix=secret.trim().slice(0,12);try{await this.save();}catch(error){Object.assign(key,previous);throw error;}}
     return {id:key.id,tenantId:key.tenantId,projectId:key.projectId,roles:["customer"],apiKey:true,name:key.name};
   }
   async revoke(id){const key=this.keys.find(x=>x.id===id);if(!key)return null;const previous={...key};key.status="REVOKED";key.revokedAt=new Date().toISOString();try{await this.save();}catch(error){Object.assign(key,previous);throw error;}const {secretHash,...safe}=key;return safe;}
@@ -41,7 +41,7 @@ export class CustomerPlanBillingController {
   async load(){this.events=await this.store?.read?.([])||[];}
   async record({tenantId,metric,quantity=1,unitPrice=0,metadata={}}={}) {
     const event={id:"billing_"+randomUUID(),tenantId,metric,quantity:Number(quantity)||0,unitPrice:Number(unitPrice)||0,amount:(Number(quantity)||0)*(Number(unitPrice)||0),metadata,createdAt:new Date().toISOString()};
-    this.events.push(event);if(this.store?.write)await this.store.write(this.events);return event;
+    this.events.push(event);try{if(this.store?.write)await this.store.write(this.events);return event;}catch(error){this.events=this.events.filter(item=>item.id!==event.id);throw error;}
   }
   summary({tenantId}={}){return this.events.filter(x=>!tenantId||x.tenantId===tenantId).reduce((a,x)=>a+x.amount,0);}
   plan(name="standard"){return this.plans[name]||null;}

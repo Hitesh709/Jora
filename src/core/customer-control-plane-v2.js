@@ -107,6 +107,7 @@ export class CustomerWorkspaceRegistry {
     workspace={id:"workspace_"+randomUUID(),tenantId,projectId,path,environment,repository,status:"READY",createdAt:new Date().toISOString()};
     this.workspaces.set(workspace.id,workspace); try { await this.persist(); return workspace; } catch(error) { this.workspaces.delete(workspace.id); throw error; }
   }
+  async removeDurable(id) { const workspace=this.workspaces.get(id); if(!workspace)return null; this.workspaces.delete(id); try{await this.persist();return workspace;}catch(error){this.workspaces.set(id,workspace);throw error;} }
   list({tenantId,projectId}={}){return [...this.workspaces.values()].filter(w=>(!tenantId||w.tenantId===tenantId)&&(!projectId||w.projectId===projectId));}
   async persist(){await storeWrite(this.store,[...this.workspaces.values()]);}
 }
@@ -152,8 +153,10 @@ export class CustomerExecutionRouter {
     const current=quotaCurrent===null?this.meter.summarize({tenantId})[metric]||0:quotaCurrent;
     const quota=this.quotaGuard.evaluate({tenantId,tenant,metric,current,requested:1}); if(!quota.allowed)return {accepted:false,status:"QUOTA_EXCEEDED",quota};
     const resolvedWorkspacePath=workspacePath||project.workspace||"./.jora/customer-workspaces/"+tenantId+"/"+projectId;
+    const priorWorkspace=this.workspaceRegistry?.list({tenantId,projectId}).find(w=>w.environment===project.environment)||null;
     const workspace=this.workspaceRegistry?await this.workspaceRegistry.ensure({tenantId,projectId,path:resolvedWorkspacePath,environment:project.environment,repository:project.repository}):null;
-    const mission=await (this.missionManager.createDurable?this.missionManager.createDurable({tenantId,projectId,objective,constraints}):this.missionManager.create({tenantId,projectId,objective,constraints}));
+    const workspaceCreated=Boolean(workspace&&!priorWorkspace&&this.workspaceRegistry?.removeDurable);
+    let mission;try{mission=await (this.missionManager.createDurable?this.missionManager.createDurable({tenantId,projectId,objective,constraints}):this.missionManager.create({tenantId,projectId,objective,constraints}));}catch(error){if(workspaceCreated)try{await this.workspaceRegistry.removeDurable(workspace.id);}catch{}throw error;}
     let usage=null;
     try {
       usage=await (this.meter.recordDurable?this.meter.recordDurable({tenantId,projectId,metric,quantity:1,metadata:{missionId:mission.id}}):this.meter.record({tenantId,projectId,metric,quantity:1,metadata:{missionId:mission.id}}));
@@ -166,6 +169,7 @@ export class CustomerExecutionRouter {
       const rollbackErrors=[];
       try { if(usage?.id&&this.meter.removeDurable) await this.meter.removeDurable(usage.id); } catch(rollbackError) { rollbackErrors.push(rollbackError.message); }
       try { if(this.missionManager.removeDurable) await this.missionManager.removeDurable(mission.id); } catch(rollbackError) { rollbackErrors.push(rollbackError.message); }
+      try { if(workspaceCreated) await this.workspaceRegistry.removeDurable(workspace.id); } catch(rollbackError) { rollbackErrors.push(rollbackError.message); }
       return {accepted:false,status:rollbackErrors.length?"SUBMISSION_ROLLBACK_FAILED":"SUBMISSION_FAILED",error:error.message,missionId:mission.id,rollbackErrors};
     }
   }

@@ -34,3 +34,8 @@ test("API key revocation restores active state when durable save fails",async()=
  await assert.rejects(()=>keys.revoke(issued.id),/database unavailable/);
  assert.equal(keys.list()[0].status,"ACTIVE");
 });
+
+
+test("billing events roll back memory when durable write fails",async()=>{let fail=false;const store={async read(){return [];},async write(){if(fail)throw new Error("db unavailable");}};const {CustomerPlanBillingController}=await import("../src/core/customer-saas-control-plane-v3.80.js");const billing=new CustomerPlanBillingController({store});await billing.record({tenantId:"t1",metric:"missions",quantity:1,unitPrice:2});fail=true;await assert.rejects(()=>billing.record({tenantId:"t1",metric:"missions",quantity:1,unitPrice:2}),/db unavailable/);assert.equal(billing.summary({tenantId:"t1"}),2);assert.equal(billing.events.length,1);});
+
+test("legacy API key hash migration rolls back memory on durable write failure",async()=>{let fail=false;const secret="jora_legacysecret";const store={async read(){return [{id:"k1",tenantId:"t1",projectId:"p1",status:"ACTIVE",secretHash:Buffer.from(secret).toString("base64")}];},async write(){if(fail)throw new Error("db unavailable");}};const {CustomerApiKeyManager}=await import("../src/core/customer-saas-control-plane-v3.80.js");const keys=new CustomerApiKeyManager({store});await keys.load();fail=true;await assert.rejects(()=>keys.authenticate(secret),/db unavailable/);assert.equal(keys.keys[0].secretHash,Buffer.from(secret).toString("base64"));});

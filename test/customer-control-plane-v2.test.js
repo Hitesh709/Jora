@@ -113,3 +113,6 @@ test("legacy synchronous registry APIs refuse fire-and-forget writes when durabl
   assert.throws(()=>versions.record({tenantId:"t",projectId:"p",missionId:"m"}),/use recordDurable/);
   assert.equal(versions.list().length,0);
 });
+
+
+test("router removes newly-created durable workspace when mission creation fails",async()=>{const tenants=new CustomerTenantRegistry();const projects=new ProjectRegistry();const t=await tenants.create({name:"Acme"});const p=projects.create({tenantId:t.id,name:"app"});const workspaces=new CustomerWorkspaceRegistry({store:{write:async()=>{}}});const missions=new CustomerMissionManager({store:{write:async()=>{throw new Error("mission DB failed");}}});const router=new CustomerExecutionRouter({tenantRegistry:tenants,projectRegistry:projects,missionManager:missions,quotaGuard:new QuotaGuard(),meter:new UsageMeter(),workspaceRegistry:workspaces});await assert.rejects(()=>router.submit({tenantId:t.id,projectId:p.id,objective:"build"}),/mission DB failed/);assert.equal(workspaces.list().length,0);});
