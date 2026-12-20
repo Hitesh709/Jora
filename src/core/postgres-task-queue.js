@@ -61,7 +61,7 @@ export class PostgresTaskQueue {
        (id,namespace,command,constraints,context,status,available_at,max_attempts,backoff_ms)
        VALUES($1,$2,$3,$4::jsonb,$5::jsonb,'QUEUED',COALESCE($6::timestamptz,NOW()),$7,$8)
        RETURNING *`,
-      [id,this.namespace,command,JSON.stringify(constraints),JSON.stringify(context),availableAt,maxAttempts,backoffMs]
+      [id,this.namespace,command.trim(),JSON.stringify(constraints),JSON.stringify(context),availableAt,maxAttempts,backoffMs]
     );
     return result.rows[0];
   }
