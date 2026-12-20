@@ -141,6 +141,7 @@ export class PostgresTaskQueue {
   }
 
   async get(id) {
+    if(typeof id!=="string"||!id.trim())throw new Error("job id must be a non-empty string");
     await this.initialize();
     const r=await this.pool.query("SELECT * FROM jora_jobs WHERE namespace=$1 AND id=$2",[this.namespace,id]);
     return r.rows[0]??null;
