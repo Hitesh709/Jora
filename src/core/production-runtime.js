@@ -39,7 +39,7 @@ import {OperatorApi} from "./operator-api.js";
 import {WebSearchProvider} from "./web-search-provider.js";
 import {createPostgresLeaseStore} from "./postgres-lease-store.js";
 import {createPostgresTaskQueue} from "./postgres-task-queue.js";
-import {createPostgresExecutionStore} from "./postgres-execution-store.js";
+import {createPostgresExecutionStore} from "./postgres-execution-store.js";\nimport {createPostgresJsonStore} from "./postgres-json-store.js";
 import {MetricsCollector} from "./metrics-collector.js";
 import path from "node:path";
 import {OperationalHealthMonitor} from "./operational-health-monitor.js";
@@ -187,7 +187,7 @@ export async function createProductionJoraRuntime({config,modelGateway}={}) {
   await repository.prepareCandidate("startup-"+Date.now());
   const benchmarkStore=new BenchmarkStore({store:new JsonStore({file:config.benchmarkStateFile||"./.jora/benchmarks.json"})});
   await benchmarkStore.load();
-  const distributedConfig=config.distributed??{};
+  const distributedConfig=config.distributed??{};\n  const durableStateStore=async ({key,file})=>distributedConfig.enabled\n    ? await createPostgresJsonStore({connectionString:distributedConfig.databaseUrl,namespace:distributedConfig.queueNamespace||"jora",key,maxConnections:distributedConfig.maxConnections||5})\n    : new JsonStore({file});
   const executionStore=distributedConfig.enabled
     ? await createPostgresExecutionStore({connectionString:distributedConfig.databaseUrl,namespace:distributedConfig.queueNamespace||"jora",maxConnections:distributedConfig.maxConnections})
     : new PersistentExecutionStore({store:new JsonStore({file:config.persistence})});
@@ -348,12 +348,12 @@ export async function createProductionJoraRuntime({config,modelGateway}={}) {
     return vercelDeploymentClient.deploy({target,payload});
   }});
   const customerConfig=config.customer??{};
-  const customerTenants=new CustomerTenantRegistry({store:new JsonStore({file:customerConfig.tenantStateFile||"./.jora/customer-tenants.json"})});
-  const customerProjects=new ProjectRegistry({store:new JsonStore({file:customerConfig.projectStateFile||"./.jora/customer-projects.json"})});
-  const customerMissions=new CustomerMissionManager({store:new JsonStore({file:customerConfig.missionStateFile||"./.jora/customer-missions.json"})});
-  const customerMeter=new UsageMeter({store:new JsonStore({file:customerConfig.usageStateFile||"./.jora/customer-usage.json"})});
-  const customerWorkspaces=new CustomerWorkspaceRegistry({store:new JsonStore({file:customerConfig.workspaceStateFile||"./.jora/customer-workspaces.json"})});
-  const customerVersions=new CustomerVersionRegistry({store:new JsonStore({file:customerConfig.versionStateFile||"./.jora/customer-versions.json"})});
+  const customerTenants=new CustomerTenantRegistry({store:await durableStateStore({key:"customer-tenants",file:customerConfig.tenantStateFile||"./.jora/customer-tenants.json"})});
+  const customerProjects=new ProjectRegistry({store:await durableStateStore({key:"customer-projects",file:customerConfig.projectStateFile||"./.jora/customer-projects.json"})});
+  const customerMissions=new CustomerMissionManager({store:await durableStateStore({key:"customer-missions",file:customerConfig.missionStateFile||"./.jora/customer-missions.json"})});
+  const customerMeter=new UsageMeter({store:await durableStateStore({key:"customer-usage",file:customerConfig.usageStateFile||"./.jora/customer-usage.json"})});
+  const customerWorkspaces=new CustomerWorkspaceRegistry({store:await durableStateStore({key:"customer-workspaces",file:customerConfig.workspaceStateFile||"./.jora/customer-workspaces.json"})});
+  const customerVersions=new CustomerVersionRegistry({store:await durableStateStore({key:"customer-versions",file:customerConfig.versionStateFile||"./.jora/customer-versions.json"})});
   const customerRepositoryFactory=new CustomerRepositoryFactory({
     github:remoteRepository,
     organization:customerConfig.githubOrganization||config.github?.customerOrganization||null,
@@ -361,9 +361,9 @@ export async function createProductionJoraRuntime({config,modelGateway}={}) {
   });
   const customerQuota=new QuotaGuard({limits:customerConfig.quotas||{},plans:customerConfig.plans||{}});
   const customerRouter=new CustomerExecutionRouter({tenantRegistry:customerTenants,projectRegistry:customerProjects,missionManager:customerMissions,quotaGuard:customerQuota,meter:customerMeter,executionPlatform:null,workspaceRegistry:customerWorkspaces,versionRegistry:customerVersions,repositoryFactory:customerRepositoryFactory});
-  const customerLineageStore=new JsonStore({file:customerConfig.lineageStateFile||"./.jora/customer-lineage.json"});
-  const customerDeliveryStore=new JsonStore({file:customerConfig.deliveryStateFile||"./.jora/customer-deliveries.json"});
-  const customerProductionUrlStore=new JsonStore({file:customerConfig.productionUrlStateFile||"./.jora/customer-production-urls.json"});
+  const customerLineageStore=await durableStateStore({key:"customer-lineage",file:customerConfig.lineageStateFile||"./.jora/customer-lineage.json"});
+  const customerDeliveryStore=await durableStateStore({key:"customer-deliveries",file:customerConfig.deliveryStateFile||"./.jora/customer-deliveries.json"});
+  const customerProductionUrlStore=await durableStateStore({key:"customer-production-urls",file:customerConfig.productionUrlStateFile||"./.jora/customer-production-urls.json"});
   const customerApplicationFactory=new CustomerApplicationFactoryControlPlane({
     security:new CustomerArtifactSecurityGate(customerConfig.artifactSecurity||{}),
     buildValidation:new CustomerBuildValidationGate(),
@@ -372,9 +372,9 @@ export async function createProductionJoraRuntime({config,modelGateway}={}) {
     productionUrls:new CustomerProductionUrlRegistry({store:customerProductionUrlStore})
   });
 
-  const customerIdentity=new CustomerIdentityDirectory({store:new JsonStore({file:customerConfig.identityStateFile||"./.jora/customer-identities.json"})});
-  const customerApiKeys=new CustomerApiKeyManager({store:new JsonStore({file:customerConfig.apiKeyStateFile||"./.jora/customer-api-keys.json"})});
-  const customerBilling=new CustomerPlanBillingController({plans:customerConfig.plans||{},store:new JsonStore({file:customerConfig.billingStateFile||"./.jora/customer-billing.json"})});
+  const customerIdentity=new CustomerIdentityDirectory({store:await durableStateStore({key:"customer-identities",file:customerConfig.identityStateFile||"./.jora/customer-identities.json"})});
+  const customerApiKeys=new CustomerApiKeyManager({store:await durableStateStore({key:"customer-api-keys",file:customerConfig.apiKeyStateFile||"./.jora/customer-api-keys.json"})});
+  const customerBilling=new CustomerPlanBillingController({plans:customerConfig.plans||{},store:await durableStateStore({key:"customer-billing",file:customerConfig.billingStateFile||"./.jora/customer-billing.json"})});
   customerRouter.billing=customerBilling;
   const customerControl=new CustomerControlPlaneV2({tenantRegistry:customerTenants,projects:customerProjects,missions:customerMissions,quota:customerQuota,meter:customerMeter,router:customerRouter,workspaceRegistry:customerWorkspaces,versionRegistry:customerVersions,repositoryFactory:customerRepositoryFactory,artifactLineageStore:customerLineageStore,billing:customerBilling});
   await customerControl.load();
@@ -468,8 +468,8 @@ export async function createProductionJoraRuntime({config,modelGateway}={}) {
   executionPlatform.missionDirector=new AutonomousMissionDirectorV4({
     teamControlPlane:executionPlatform.agentTeams,
     swarm:executionPlatform.agentSwarm.swarm,
-    missionStateStore:new JsonStore({file:config.mission?.directorStateFile||"./.jora/mission-state.json"}),
-    ledgerStore:new JsonStore({file:config.mission?.directorLedgerFile||"./.jora/mission-ledger.json"}),
+    missionStateStore:await durableStateStore({key:"mission-director-state",file:config.mission?.directorStateFile||"./.jora/mission-state.json"}),
+    ledgerStore:await durableStateStore({key:"mission-director-ledger",file:config.mission?.directorLedgerFile||"./.jora/mission-ledger.json"}),
     maxRetries:config.mission?.maxRetries??2
   });
   await executionPlatform.missionDirector.load();
