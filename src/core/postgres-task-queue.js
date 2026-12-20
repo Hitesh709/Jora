@@ -43,7 +43,11 @@ export class PostgresTaskQueue {
   }
 
   async enqueue({command,constraints={},context={},availableAt=null,maxAttempts=3,backoffMs=1000}={}) {
-    if(!command) throw new Error("command is required");
+    if(typeof command!=="string"||!command.trim())throw new Error("command must be a non-empty string");
+    if(!constraints||typeof constraints!=="object"||Array.isArray(constraints)||!context||typeof context!=="object"||Array.isArray(context))throw new Error("constraints and context must be objects");
+    if(!Number.isSafeInteger(maxAttempts)||maxAttempts<1||maxAttempts>100)throw new Error("maxAttempts must be an integer from 1 to 100");
+    if(!Number.isSafeInteger(backoffMs)||backoffMs<0||backoffMs>86400000)throw new Error("backoffMs must be an integer from 0 to 86400000");
+    if(availableAt!==null&&Number.isNaN(Date.parse(availableAt)))throw new Error("availableAt must be a valid date");
     await this.initialize();
     const id="job_"+randomUUID();
     const result=await this.pool.query(
