@@ -80,7 +80,7 @@ export class PersistentExecutionStore {
   }
 
   async finish(id,status,result=null) {
-    if(!["SUCCEEDED","FAILED","CANCELLED","PROMOTED","BLOCKED"].includes(status))throw new Error("invalid terminal execution status");
+    if(!["SUCCEEDED","FAILED","CANCELLED","PROMOTED","BLOCKED","DONE"].includes(status))throw new Error("invalid terminal execution status");
     return this.update(id,r=>{
       if(r.status!=="RUNNING")throw new Error("Execution is already terminal: "+r.status);
       r.status=status;
