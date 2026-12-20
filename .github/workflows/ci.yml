@@ -17,6 +17,22 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: jora
+          POSTGRES_PASSWORD: jora_ci_password
+          POSTGRES_DB: jora_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jora -d jora_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://jora:jora_ci_password@localhost:5432/jora_ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,5 +50,5 @@ jobs:
       - name: Syntax check
         run: npm run check
 
-      - name: Unit tests
+      - name: Unit and PostgreSQL integration tests
         run: npm run test:ci
