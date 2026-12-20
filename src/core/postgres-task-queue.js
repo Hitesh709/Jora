@@ -66,12 +66,17 @@ export class PostgresTaskQueue {
     const id="job_"+randomUUID();
     const result=await this.pool.query(
       `INSERT INTO jora_jobs
-       (id,namespace,command,constraints,context,status,available_at,max_attempts,backoff_ms)
-       VALUES($1,$2,$3,$4::jsonb,$5::jsonb,'QUEUED',COALESCE($6::timestamptz,NOW()),$7,$8)
-       RETURNING *`,
-      [id,this.namespace,command.trim(),serializeJson(constraints,"constraints"),serializeJson(context,"context"),availableAt,maxAttempts,backoffMs]
+       (id,namespace,command,constraints,context,status,available_at,max_attempts,backoff_ms,idempotency_key)
+       VALUES($1,$2,$3,$4::jsonb,$5::jsonb,'QUEUED',COALESCE($6::timestamptz,NOW()),$7,$8,$9)
+       ON CONFLICT DO NOTHING RETURNING *`,
+      [id,this.namespace,command.trim(),serializeJson(constraints,"constraints"),serializeJson(context,"context"),availableAt,maxAttempts,backoffMs,idempotencyKey?.trim()??null]
     );
-    return result.rows[0];
+    if(result.rows[0]) return result.rows[0];
+    if(idempotencyKey!==null){
+      const existing=await this.pool.query("SELECT * FROM jora_jobs WHERE namespace=$1 AND idempotency_key=$2",[this.namespace,idempotencyKey.trim()]);
+      if(existing.rows[0]) return existing.rows[0];
+    }
+    throw new Error("job enqueue conflict could not be resolved");
   }
 
   async claim({workerId}={}) {
