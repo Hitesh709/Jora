@@ -61,3 +61,5 @@ test("expired worker recovery applies retry budget and exponential backoff",asyn
 test("queue lookup rejects blank or non-string job identifiers",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.get(" "),/job id must be a non-empty string/);await assert.rejects(()=>q.get(null),/job id must be a non-empty string/);});
 
 test("queue trims namespace whitespace after validating it",()=>{const q=new PostgresTaskQueue({pool:fakePool(),namespace:"  tenant-a  "});assert.equal(q.namespace,"tenant-a");});
+
+test("queue trims command whitespace before storing",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"  run build  "});assert.equal(j.command,"run build");});
