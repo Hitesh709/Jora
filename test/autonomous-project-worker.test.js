@@ -46,3 +46,8 @@ test("worker preserves mission when no executor is supplied",async()=>{
   assert.equal(missions.missions.find(m=>m.id==="M001").status,"running");
   await fs.rm(root,{recursive:true,force:true});
 });
+
+
+test("fails safely on corrupt worker persistence instead of starting a fresh worker",async()=>{
+ const root=await temp();await fs.mkdir(path.join(root,".jora"),{recursive:true});await fs.writeFile(path.join(root,".jora","autonomous-worker.json"),"{broken json");await assert.rejects(loadWorkerState(root),/Corrupt JORA persistence file.*autonomous-worker\.json/);await assert.rejects(runAutonomousWorker(root,{intervalMs:0,maxCycles:1}),/Corrupt JORA persistence file.*autonomous-worker\.json/);await fs.rm(root,{recursive:true,force:true});
+});
