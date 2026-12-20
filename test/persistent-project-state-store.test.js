@@ -44,3 +44,8 @@ test("project state IDs that normalize to the same slug remain distinct",async()
   assert.equal((await store.get("team-app")).state.goal,"Keep B");
   assert.notEqual((await store.get("team/app")).projectId,(await store.get("team-app")).projectId);
 });
+
+
+test("PersistentProjectStateStore validates list bounds",async()=>{const store=new PersistentProjectStateStore({store:new JsonStore({file:join(await mkdtemp(join(tmpdir(),"jora-project-list-")),"projects.json")})});await assert.rejects(()=>store.list({limit:0}),/limit must be an integer/);await assert.rejects(()=>store.list({limit:501}),/limit must be an integer/);await assert.rejects(()=>store.list({limit:1.5}),/limit must be an integer/);});
+
+test("PersistentProjectStateStore concurrent saves retain all distinct projects",async()=>{const dir=await mkdtemp(join(tmpdir(),"jora-project-concurrent-"));const file=join(dir,"projects.json");const stores=Array.from({length:4},()=>new PersistentProjectStateStore({store:new JsonStore({file}),maxRecords:100}));await Promise.all(Array.from({length:40},(_,i)=>stores[i%stores.length].save("project-"+i,{project:"project-"+i,domain:"software",requirements:[]})));assert.equal((await stores[0].list({limit:100})).length,40);});
