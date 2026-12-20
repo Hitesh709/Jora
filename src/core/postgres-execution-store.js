@@ -4,13 +4,13 @@ function serializeJson(value,label){try{const json=JSON.stringify(value);if(json
 function validateMaxConnections(value){if(!Number.isSafeInteger(value)||value<1||value>100)throw new Error("maxConnections must be an integer from 1 to 100");}
 
 export class PostgresExecutionStore {
-  constructor({pool,namespace="jora",maxTraceEvents=500}={}) {
+  constructor({pool,namespace="jora",maxTraceEvents=500,ownsPool=false}={}) {
     if(!pool?.query) throw new Error("pool with query() is required");
     if(typeof namespace!=="string"||!namespace.trim())throw new Error("namespace must be a non-empty string");
     if(!Number.isSafeInteger(maxTraceEvents)||maxTraceEvents<1||maxTraceEvents>10000)throw new Error("maxTraceEvents must be an integer from 1 to 10000");
-    this.pool=pool; this.namespace=namespace.trim(); this.maxTraceEvents=maxTraceEvents; this.initialized=false;
+    this.pool=pool; this.ownsPool=ownsPool===true; this.namespace=namespace.trim(); this.maxTraceEvents=maxTraceEvents; this.initialized=false;
   }
-  async close() { if (typeof this.pool.end === "function") await this.pool.end(); }
+  async close() { if (this.ownsPool && typeof this.pool.end === "function") await this.pool.end(); }
 
   async initialize(){
     if(this.initialized)return;
@@ -77,5 +77,5 @@ export class PostgresExecutionStore {
 export async function createPostgresExecutionStore({connectionString,namespace,maxTraceEvents,maxConnections=5}={}){
   if(!connectionString)throw new Error("connectionString is required");
   validateMaxConnections(maxConnections); const {Pool}=await import("pg"); const pool=new Pool({connectionString,max:maxConnections});
-  const store=new PostgresExecutionStore({pool,namespace,maxTraceEvents}); await store.initialize(); return store;
+  const store=new PostgresExecutionStore({pool,namespace,maxTraceEvents,ownsPool:true}); await store.initialize(); return store;
 }
