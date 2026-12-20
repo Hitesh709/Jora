@@ -9,7 +9,8 @@ function fakePool(){
     async query(sql,p=[]){
       if(sql.includes("CREATE TABLE")||sql.includes("CREATE INDEX")||sql.includes("ALTER TABLE")) return {rows:[],rowCount:0};
       if(sql.startsWith("INSERT INTO jora_jobs")){
-        const row={id:p[0],namespace:p[1],command:p[2],constraints:JSON.parse(p[3]),context:JSON.parse(p[4]),status:"QUEUED",attempts:0};
+        if(p[8]){const existing=jobs.find(x=>x.namespace===p[1]&&x.idempotency_key===p[8]);if(existing)return {rows:[],rowCount:0};}
+        const row={id:p[0],namespace:p[1],command:p[2],constraints:JSON.parse(p[3]),context:JSON.parse(p[4]),status:"QUEUED",attempts:0,idempotency_key:p[8]??null};
         jobs.push(row);return {rows:[row],rowCount:1};
       }
       if(sql.includes("UPDATE jora_jobs SET")&&sql.includes("locked_until<NOW()")){this.lastRecoverySql=sql;return {rows:[],rowCount:0};}
@@ -29,6 +30,7 @@ function fakePool(){
         if(!row)return {rows:[],rowCount:0};
         row.status=p[2];row.error=p[3];row.locked_by=null;return {rows:[row],rowCount:1};
       }
+      if(sql.startsWith("SELECT * FROM jora_jobs WHERE namespace=$1 AND idempotency_key=$2")){const row=jobs.find(x=>x.namespace===p[0]&&x.idempotency_key===p[1]);return {rows:row?[row]:[],rowCount:row?1:0};}
       if(sql.startsWith("SELECT * FROM jora_jobs WHERE namespace=$1 AND id=$2")){
         const row=jobs.find(x=>x.namespace===p[0]&&x.id===p[1]);return {rows:row?[row]:[],rowCount:row?1:0};
       }
@@ -89,3 +91,7 @@ test("queue rejects non-JSON job payloads and completion results",async()=>{cons
 test("queue factory validates max connection pool size",async()=>{await assert.rejects(()=>createPostgresTaskQueue({connectionString:"postgres://unused",maxConnections:101}),/maxConnections must be an integer/);});
 test("queue requires a lease token and rejects stale tokens after reclaim",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"fenced job"});const old=await q.claim({workerId:"same-worker"});await q.fail({id:j.id,workerId:"same-worker",leaseToken:old.lease_token,error:"retry",retry:true});const fresh=await q.claim({workerId:"same-worker"});assert.notEqual(fresh.lease_token,old.lease_token);await assert.rejects(()=>q.complete({id:j.id,workerId:"same-worker",leaseToken:old.lease_token}),/lease is not owned/);assert.equal((await q.complete({id:j.id,workerId:"same-worker",leaseToken:fresh.lease_token})).status,"SUCCEEDED");});
 test("queue rejects completion without a lease fencing token",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"fenced job"});await q.claim({workerId:"w"});await assert.rejects(()=>q.complete({id:j.id,workerId:"w"}),/leaseToken is required/);});
+
+
+test("queue enqueue idempotency key returns original job instead of duplicating",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const first=await q.enqueue({command:"first command",idempotencyKey:" request-42 "});const replay=await q.enqueue({command:"different replay command",idempotencyKey:"request-42"});assert.equal(replay.id,first.id);assert.equal(replay.command,"first command");assert.equal(q.pool.jobs.length,1);});
+test("queue validates idempotency key size and emptiness",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.enqueue({command:"x",idempotencyKey:" "}),/idempotencyKey/);await assert.rejects(()=>q.enqueue({command:"x",idempotencyKey:"k".repeat(201)}),/idempotencyKey/);});
