@@ -147,7 +147,7 @@ export class CustomerRepositoryFactory {
 const submissionLocks=new Map();
 
 export class CustomerExecutionRouter {
-  constructor({tenantRegistry,projectRegistry,missionManager,quotaGuard,meter,executionPlatform,workspaceRegistry=null,versionRegistry=null,repositoryFactory=null,artifactLineageStore=null,billing=null}={}) {Object.assign(this,{tenantRegistry,projectRegistry,missionManager,quotaGuard,meter,executionPlatform,workspaceRegistry,versionRegistry,repositoryFactory,billing});}
+  constructor({tenantRegistry,projectRegistry,missionManager,quotaGuard,meter,executionPlatform,workspaceRegistry=null,versionRegistry=null,repositoryFactory=null,artifactLineageStore=null,billing=null,quotaReservationStore=null}={}) {Object.assign(this,{tenantRegistry,projectRegistry,missionManager,quotaGuard,meter,executionPlatform,workspaceRegistry,versionRegistry,repositoryFactory,billing,quotaReservationStore});}
   async submit(input={}) {
     const lockKey=`${input.tenantId||""}:${input.metric||"missions"}`;
     const previous=submissionLocks.get(lockKey)||Promise.resolve();let release;const current=new Promise(resolve=>{release=resolve;});submissionLocks.set(lockKey,current);await previous;
@@ -159,11 +159,14 @@ export class CustomerExecutionRouter {
     const project=this.projectRegistry.get(projectId); if(!project||project.tenantId!==tenantId)return {accepted:false,status:"PROJECT_ACCESS_DENIED"};
     const current=quotaCurrent===null?this.meter.summarize({tenantId})[metric]||0:quotaCurrent;
     const quota=this.quotaGuard.evaluate({tenantId,tenant,metric,current,requested:1}); if(!quota.allowed)return {accepted:false,status:"QUOTA_EXCEEDED",quota};
+    let quotaReservation=null;
+    if(this.quotaReservationStore&&quota.limit!==undefined){quotaReservation=await this.quotaReservationStore.reserveQuota({tenantId,metric,limit:Number(quota.limit),requested:1});if(!quotaReservation.allowed)return {accepted:false,status:"QUOTA_EXCEEDED",quota:{...quota,current:quotaReservation.current??current}};}
+    const releaseQuota=async()=>{if(quotaReservation?.reserved)await this.quotaReservationStore.releaseQuota({tenantId,metric,quantity:1});};
     const resolvedWorkspacePath=workspacePath||project.workspace||"./.jora/customer-workspaces/"+tenantId+"/"+projectId;
     const priorWorkspace=this.workspaceRegistry?.list({tenantId,projectId}).find(w=>w.environment===project.environment)||null;
-    const workspace=this.workspaceRegistry?await this.workspaceRegistry.ensure({tenantId,projectId,path:resolvedWorkspacePath,environment:project.environment,repository:project.repository}):null;
+    let workspace;try{workspace=this.workspaceRegistry?await this.workspaceRegistry.ensure({tenantId,projectId,path:resolvedWorkspacePath,environment:project.environment,repository:project.repository}):null;}catch(error){await releaseQuota();throw error;}
     const workspaceCreated=Boolean(workspace&&!priorWorkspace&&this.workspaceRegistry?.removeDurable);
-    let mission;try{mission=await (this.missionManager.createDurable?this.missionManager.createDurable({tenantId,projectId,objective,constraints}):this.missionManager.create({tenantId,projectId,objective,constraints}));}catch(error){if(workspaceCreated)try{await this.workspaceRegistry.removeDurable(workspace.id);}catch{}throw error;}
+    let mission;try{mission=await (this.missionManager.createDurable?this.missionManager.createDurable({tenantId,projectId,objective,constraints}):this.missionManager.create({tenantId,projectId,objective,constraints}));}catch(error){if(workspaceCreated)try{await this.workspaceRegistry.removeDurable(workspace.id);}catch{}await releaseQuota();throw error;}
     let usage=null;
     try {
       usage=await (this.meter.recordDurable?this.meter.recordDurable({tenantId,projectId,metric,quantity:1,metadata:{missionId:mission.id}}):this.meter.record({tenantId,projectId,metric,quantity:1,metadata:{missionId:mission.id}}));
@@ -177,6 +180,7 @@ export class CustomerExecutionRouter {
       try { if(usage?.id&&this.meter.removeDurable) await this.meter.removeDurable(usage.id); } catch(rollbackError) { rollbackErrors.push(rollbackError.message); }
       try { if(this.missionManager.removeDurable) await this.missionManager.removeDurable(mission.id); } catch(rollbackError) { rollbackErrors.push(rollbackError.message); }
       try { if(workspaceCreated) await this.workspaceRegistry.removeDurable(workspace.id); } catch(rollbackError) { rollbackErrors.push(rollbackError.message); }
+      try { await releaseQuota(); } catch(rollbackError) { rollbackErrors.push(rollbackError.message); }
       return {accepted:false,status:rollbackErrors.length?"SUBMISSION_ROLLBACK_FAILED":"SUBMISSION_FAILED",error:error.message,missionId:mission.id,rollbackErrors};
     }
   }
