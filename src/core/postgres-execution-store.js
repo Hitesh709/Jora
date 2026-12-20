@@ -19,6 +19,9 @@ export class PostgresExecutionStore {
     this.initialized=true;
   }
   async create({taskId="command",agentId="jora-master",input={}}={}){
+    if(typeof taskId!=="string"||!taskId.trim())throw new Error("taskId must be a non-empty string");
+    if(typeof agentId!=="string"||!agentId.trim())throw new Error("agentId must be a non-empty string");
+    if(!input||typeof input!=="object"||Array.isArray(input))throw new Error("input must be an object");
     await this.initialize(); const id="exec_"+crypto.randomUUID();
     const r=await this.pool.query(`INSERT INTO jora_executions
       (id,namespace,task_id,agent_id,input,status,trace) VALUES($1,$2,$3,$4,$5::jsonb,'RUNNING','[]'::jsonb) RETURNING *`,
@@ -38,6 +41,7 @@ export class PostgresExecutionStore {
     if(!r.rows.length)throw new Error("Unknown execution: "+id); return this._map(r.rows[0]);
   }
   async finish(id,status,result=null){
+    if(typeof id!=="string"||!id.trim())throw new Error("execution id is required");
     if(typeof status!=="string"||!["SUCCEEDED","FAILED","CANCELLED","PROMOTED","BLOCKED"].includes(status))throw new Error("invalid terminal execution status");
     await this.initialize();
     const r=await this.pool.query(`UPDATE jora_executions SET status=$3,result=$4::jsonb,updated_at=NOW()
