@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 export class PostgresLeaseStore {
   constructor({pool,namespace="jora-worker",ttlMs=120_000}={}) {
     if(!pool?.query) throw new Error("pool with query() is required");
-    if(!namespace) throw new Error("namespace is required");
+    if(typeof namespace!=="string"||!namespace.trim()) throw new Error("namespace must be a non-empty string");
     if(!Number.isSafeInteger(ttlMs)||ttlMs<1000||ttlMs>86400000)throw new Error("ttlMs must be an integer from 1000 to 86400000");
     this.pool=pool;
     this.namespace=namespace;
@@ -53,7 +53,8 @@ export class PostgresLeaseStore {
   }
 
   async heartbeat({owner,token,metadata}={}) {
-    if(!owner || !token) return false;
+    if(typeof owner!=="string"||!owner.trim()||typeof token!=="string"||!token.trim()) return false;
+    if(metadata!==undefined&&(!metadata||typeof metadata!=="object"||Array.isArray(metadata)))throw new Error("metadata must be an object");
     await this.initialize();
     const params=[this.namespace,owner,token,this.ttlMs];
     const metadataSql=metadata===undefined ? "" : ", metadata=$5::jsonb";
