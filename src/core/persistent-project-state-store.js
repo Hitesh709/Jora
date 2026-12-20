@@ -8,7 +8,8 @@ import {createHash} from "node:crypto";
 import {JsonStore} from "./json-store.js";
 import {normalizeProjectState} from "./project-state-engine.js";
 
-const legacyKeyOf=(value="")=>String(value??"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,120);\nconst keyOf=(value="")=>{const raw=String(value??"").trim().toLowerCase();if(!raw)return "";const slug=legacyKeyOf(raw).slice(0,103)||"project";const digest=createHash("sha256").update(raw).digest("hex").slice(0,16);return `${digest}-${slug}`;};
+const legacyKeyOf=(value="")=>String(value??"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,120);
+const keyOf=(value="")=>{const raw=String(value??"").trim().toLowerCase();if(!raw)return "";const slug=legacyKeyOf(raw).slice(0,103)||"project";const digest=createHash("sha256").update(raw).digest("hex").slice(0,16);return `${digest}-${slug}`;};
 
 export class PersistentProjectStateStore {
   constructor({store=new JsonStore({file:"./.jora/projects.json"}),maxRecords=500}={}) {
