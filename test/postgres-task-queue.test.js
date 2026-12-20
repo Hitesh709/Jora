@@ -50,3 +50,5 @@ test("queue rejects invalid command and retry policy before insert",async()=>{co
 test("queue requires a non-empty worker id",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.claim({workerId:" "}),/non-empty string/);});
 
 test("queue rejects unsafe lease duration and namespace",()=>{const pool=fakePool();assert.throws(()=>new PostgresTaskQueue({pool,leaseMs:25}),/leaseMs must be an integer/);assert.throws(()=>new PostgresTaskQueue({pool,leaseMs:1000,namespace:" "}),/namespace must be a non-empty string/);});
+
+test("queue validates completion and failure inputs",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.complete({id:" ",workerId:"w"}),/job id is required/);await assert.rejects(()=>q.complete({id:"id",workerId:"w",result:[]}),/result must be an object/);await assert.rejects(()=>q.fail({id:"id",workerId:"w",retry:"yes"}),/retry must be a boolean/);await assert.rejects(()=>q.fail({id:"id",workerId:"w",error:{message:"bad"}}),/error must be a string/);});
