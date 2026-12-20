@@ -25,3 +25,5 @@ test("Postgres project store rejects non-string identifiers",async()=>{const poo
 test("project state initialization is shared across concurrent callers",async()=>{let creates=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")){creates++;await new Promise(r=>setTimeout(r,5));}return {rows:[],rowCount:0};}};const store=new PostgresProjectStateStore({pool});await Promise.all([store.initialize(),store.initialize(),store.initialize()]);assert.equal(creates,1);});
 
 test("project state lookup trims surrounding identifier whitespace",async()=>{let requested;const pool={query:async(sql,p)=>{if(sql.includes("SELECT project_id,state,updated_at")){requested=p[1];return {rows:[]};}return {rows:[]};}};const store=new PostgresProjectStateStore({pool});await store.get(" project name ");assert.equal(requested,projectStateKey("project name"));});
+
+test("project state store close delegates to pool shutdown",async()=>{let ended=0;const s=new PostgresProjectStateStore({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}}});await s.close();assert.equal(ended,1);});
