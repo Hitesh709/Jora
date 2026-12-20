@@ -43,6 +43,7 @@ export class PostgresExecutionStore {
   async finish(id,status,result=null){
     if(typeof id!=="string"||!id.trim())throw new Error("execution id is required");
     if(typeof status!=="string"||!["SUCCEEDED","FAILED","CANCELLED","PROMOTED","BLOCKED"].includes(status))throw new Error("invalid terminal execution status");
+    if(result!==null&&(!result||typeof result!=="object"||Array.isArray(result)))throw new Error("result must be an object or null");
     await this.initialize();
     const r=await this.pool.query(`UPDATE jora_executions SET status=$3,result=$4::jsonb,updated_at=NOW()
       WHERE id=$1 AND namespace=$2 AND status='RUNNING' RETURNING *`,[id,this.namespace,status,JSON.stringify(result)]);
