@@ -13,6 +13,8 @@ export class PostgresTaskQueue {
 
   async initialize() {
     if(this.initialized) return;
+    if(this.initializing) return this.initializing;
+    this.initializing=(async()=>{
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS jora_jobs (
         id TEXT PRIMARY KEY,
@@ -41,6 +43,8 @@ export class PostgresTaskQueue {
       ON jora_jobs(namespace,status,available_at,created_at)
     `);
     this.initialized=true;
+    })();
+    try { await this.initializing; } finally { this.initializing=null; }
   }
 
   async enqueue({command,constraints={},context={},availableAt=null,maxAttempts=3,backoffMs=1000}={}) {
