@@ -52,7 +52,7 @@ test("postgres lease store prevents concurrent owners and supports renewal",asyn
 test("expired lease can be recovered",async()=>{
   const pool=fakePool();
   const a=new PostgresLeaseStore({pool,namespace:"recover",ttlMs:1000});
-  const b=new PostgresLeaseStore({pool,namespace:"recover",ttlMs:25});
+  const b=new PostgresLeaseStore({pool,namespace:"recover",ttlMs:1000});
   const first=await a.acquire({owner:"a"});
   pool.rows[0].expiresAt=Date.now()-1;
   const second=await b.acquire({owner:"b"});
