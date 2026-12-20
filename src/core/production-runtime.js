@@ -168,6 +168,7 @@ function createDeploymentController({
 export async function createProductionJoraRuntime({config,modelGateway}={}) {
   if(!config) throw new Error("config is required");
   if(!modelGateway) throw new Error("modelGateway is required");
+  if(config.distributed?.enabled && !config.distributed?.databaseUrl) throw new Error("distributed runtime requires JORA_DATABASE_URL or DATABASE_URL; refusing unsafe local-file fallback");
   const infrastructureValidator=new StartupConfigValidator();
   const configValidation=infrastructureValidator.validate({config,required:["workspace"]});
   if(!configValidation.valid) throw new Error("invalid production configuration: missing "+configValidation.missing.join(", "));
