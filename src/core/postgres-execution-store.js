@@ -53,7 +53,9 @@ export class PostgresExecutionStore {
     return r.rows[0]?this._map(r.rows[0]):undefined;
   }
   async list({limit=100,status}={}){
-    await this.initialize(); const safe=Math.min(500,Math.max(1,Number(limit)||100));
+    if(!Number.isSafeInteger(limit)||limit<1||limit>500)throw new Error("limit must be an integer from 1 to 500");
+    if(status!==undefined&&!['RUNNING','SUCCEEDED','FAILED','CANCELLED','PROMOTED','BLOCKED'].includes(status))throw new Error("invalid execution status");
+    await this.initialize(); const safe=limit;
     const params=[this.namespace]; let sql="SELECT * FROM jora_executions WHERE namespace=$1";
     if(status){params.push(status);sql+=" AND status=$2";} params.push(safe); sql+=" ORDER BY created_at DESC LIMIT $"+params.length;
     const r=await this.pool.query(sql,params); return r.rows.map(row=>this._map(row));
