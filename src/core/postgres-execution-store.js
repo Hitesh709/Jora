@@ -29,7 +29,7 @@ export class PostgresExecutionStore {
     await this.initialize(); const id="exec_"+crypto.randomUUID();
     const r=await this.pool.query(`INSERT INTO jora_executions
       (id,namespace,task_id,agent_id,input,status,trace) VALUES($1,$2,$3,$4,$5::jsonb,'RUNNING','[]'::jsonb) RETURNING *`,
-      [id,this.namespace,taskId,agentId,JSON.stringify(input)]);
+      [id,this.namespace,taskId.trim(),agentId.trim(),JSON.stringify(input)]);
     return this._map(r.rows[0]);
   }
   async append(id,event){
