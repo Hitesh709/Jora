@@ -263,7 +263,11 @@ test("durable worker rejects a lease adapter token that is missing or blank",asy
 
 test("durable worker stops when persisted worker ownership changes during heartbeat",async()=>{
   const store=memoryStore(undefined);
-  const worker=new DurableWorker({store,heartbeatMs:250,maxCycles:3,cycle:async()=>new Promise(resolve=>setTimeout(resolve,350))});
+  const worker=new DurableWorker({store,heartbeatMs:250,maxCycles:3,cycle:async()=>{
+    const state=store.snapshot();
+    await store.write({...state,worker:{...state.worker,id:"foreign-worker"}});
+    await new Promise(resolve=>setTimeout(resolve,350));
+  }});
   const result=await worker.run({command:"ownership guard"});
   const state=store.snapshot();
   assert.equal(result.status,"STOPPED");
