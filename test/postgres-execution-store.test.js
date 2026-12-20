@@ -24,3 +24,5 @@ test("execution finish rejects array and primitive result payloads",async()=>{co
 test("execution lookup rejects blank identifiers",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});await assert.rejects(()=>store.get(" "),/execution id is required/);await assert.rejects(()=>store.get(null),/execution id is required/);});
 
 test("execution store trims task and agent identifiers",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});const e=await store.create({taskId:"  compile  ",agentId:"  worker  "});assert.equal(e.taskId,"compile");assert.equal(e.agentId,"worker");});
+
+test("execution store trims identifiers on append, finish and get",async()=>{const store=new PostgresExecutionStore({pool:fakePool()});const e=await store.create();assert.equal((await store.get(" "+e.id+" ")).id,e.id);await store.append(" "+e.id+" ",{type:"TRIM_TEST"});assert.equal((await store.finish(" "+e.id+" ","SUCCEEDED")).status,"SUCCEEDED");});
