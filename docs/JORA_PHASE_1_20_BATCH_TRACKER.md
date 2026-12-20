@@ -19,23 +19,25 @@
 | 9 | Testing & Evaluation | PARTIAL | Independent tests/security/benchmark plus exact-revision affirmative CI gate |
 | 10 | Security & Governance | PARTIAL | Auth/RBAC/tenant enforcement, audit integrity and fail-closed delivery gates |
 
-## Phases 11–20: Extended roadmap tracking
+## Phases 11–20: Canonical roadmap tracking
 
-The following are roadmap workstreams synthesized from the current product direction, **not a verified canonical phase definition**. Replace names/criteria with repo-owned phase contracts when those are found or approved.
+Phase names and task allocations below are taken directly from `docs/AI_EVOLUTION_OS.md`. The previous provisional workstream labels were not canonical and have been replaced. The repository has not yet published phase-specific acceptance contracts and linked evidence for every task in these phases; therefore `NOT-VERIFIED` means phase-level completion is not certified, **not** that no related code exists.
 
-| Phase | Provisional workstream | Status | Acceptance focus |
-|---|---|---|---|
-| 11 | Developer & Operator Experience | PARTIAL | Reliable CLI/API/dashboard flows, actionable errors, operator runbooks |
-| 12 | Enterprise Controls | NOT-VERIFIED | Tenant RBAC, policy scopes, isolation, admin controls and audit export |
-| 13 | Agent Marketplace | NOT-VERIFIED | Agent package validation, signing/provenance, compatibility and safe install |
-| 14 | Analytics & Intelligence | PARTIAL | Revision-bound metrics, quality trend, cost/latency and decision trace |
-| 15 | Autonomous Recovery | PARTIAL | Incident detection, diagnosis, bounded repair, verification and rollback |
-| 16 | Product Expansion | NOT-VERIFIED | Versioned feature contracts and compatibility/regression acceptance |
-| 17 | Billing & Commercialization | PARTIAL | Atomic usage accounting, idempotent events, quota race/retry and reconciliation |
-| 18 | Compliance & Governance | PARTIAL | Policy evidence, retention controls, audit export and documented risk acceptance |
-| 19 | Scale & Distributed Reliability | PARTIAL | Neon-backed coordination/queue, restart recovery, concurrency and load testing |
-| 20 | Advanced R&D / Autonomous Intelligence | NOT-VERIFIED | Reproducible experiments, measured gains, safety limits and rollback |
+| Phase | Canonical area | Roadmap task allocation | Status | Evidence needed to certify completion |
+|---|---|---:|---|---|
+| 11 | Cloud & Infrastructure | 600 | NOT-VERIFIED | Phase-owned acceptance contract and linked tests/operational evidence |
+| 12 | Developer Experience | 500 | NOT-VERIFIED | Phase-owned acceptance contract and linked tests/operational evidence |
+| 13 | Enterprise Platform | 500 | NOT-VERIFIED | Phase-owned acceptance contract and linked tests/operational evidence |
+| 14 | Marketplace & Ecosystem | 400 | NOT-VERIFIED | Phase-owned acceptance contract and linked tests/operational evidence |
+| 15 | Data & Intelligence | 400 | NOT-VERIFIED | Phase-owned acceptance contract and linked tests/operational evidence |
+| 16 | Autonomous Operations | 400 | NOT-VERIFIED | Phase-owned acceptance contract and linked tests/operational evidence |
+| 17 | Growth & Distribution | 300 | NOT-VERIFIED | Phase-owned acceptance contract and linked tests/operational evidence |
+| 18 | Economics & Monetization | 300 | NOT-VERIFIED | Phase-owned acceptance contract and linked tests/operational evidence |
+| 19 | Compliance & Trust | 300 | NOT-VERIFIED | Phase-owned acceptance contract and linked tests/operational evidence |
+| 20 | Global Scale & Long-Term R&D | 300 | NOT-VERIFIED | Phase-owned acceptance contract and linked tests/operational evidence |
 
+**Important:** These allocations sum to the canonical roadmap's 4,400 tasks for Phases 11–20. They are planning counts, not individual task IDs, audited completion counts, or completion percentages. Related components found elsewhere in the repository must be mapped to a phase contract and verified before a PASS/PARTIAL phase status is assigned.
+ 
 ## Five-work / five-fix batch execution
 
 Every batch should group up to five related issues and include:
