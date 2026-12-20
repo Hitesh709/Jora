@@ -79,3 +79,8 @@ test("recovers retryable failures but leaves non-retryable failures blocked",asy
   assert.equal(resumed.state.missions.find(m=>m.id==="M001").status,"ready");
   await fs.rm(root,{recursive:true,force:true});
 });
+
+
+test("fails safely on corrupt mission persistence instead of resetting state",async()=>{
+ const root=await temp();await fs.mkdir(path.join(root,".jora"),{recursive:true});await fs.writeFile(path.join(root,".jora","project-missions.json"),"{broken json");await assert.rejects(loadMissionState(root),/Corrupt JORA persistence file.*project-missions\.json/);await fs.rm(root,{recursive:true,force:true});
+});
