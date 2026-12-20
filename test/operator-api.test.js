@@ -124,7 +124,7 @@ test("operator api persists and restores project memory",async()=>{
     });
     assert.equal(first.status,200);
     const firstBody=await first.json();
-    assert.equal(firstBody.projectId,"mini-car-racing-game");
+    assert.match(firstBody.projectId,/^[a-f0-9]{16}-mini-car-racing-game$/);
     assert.equal(saved.project,"mini car racing game");
 
     const second=await fetch(`http://${address.host}:${address.port}/v1/understand`,{
@@ -133,7 +133,7 @@ test("operator api persists and restores project memory",async()=>{
     });
     assert.equal(second.status,200);
     const secondBody=await second.json();
-    assert.equal(secondBody.projectId,"mini-car-racing-game");
+    assert.match(secondBody.projectId,/^[a-f0-9]{16}-mini-car-racing-game$/);
     assert.equal(secondBody.projectState.project,"mini car racing game");
     assert.equal(secondBody.projectState.lastAction,"modify");
   } finally { await api.stop(); }
