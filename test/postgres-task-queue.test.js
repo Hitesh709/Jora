@@ -16,14 +16,14 @@ function fakePool(){
       if(sql.includes("UPDATE jora_jobs j")){
         const row=jobs.find(x=>x.namespace===p[0]&&x.status==="QUEUED");
         if(!row)return {rows:[],rowCount:0};
-        row.status="RUNNING";row.attempts++;row.locked_by=p[1];return {rows:[row],rowCount:1};
+        row.status="RUNNING";row.attempts++;row.locked_by=p[1];row.lease_token=p[3];return {rows:[row],rowCount:1};
       }
       if(sql.startsWith("UPDATE jora_jobs SET status='SUCCEEDED'")){
-        const row=jobs.find(x=>x.id===p[0]&&x.locked_by===p[1]);
+        const row=jobs.find(x=>x.id===p[0]&&x.locked_by===p[1]&&x.lease_token===p[4]);
         if(!row)return {rows:[],rowCount:0};
-        row.status="SUCCEEDED";row.result=JSON.parse(p[2]);row.locked_by=null;return {rows:[row],rowCount:1};
+        row.status="SUCCEEDED";row.result=JSON.parse(p[2]);row.locked_by=null;row.lease_token=null;return {rows:[row],rowCount:1};
       }
-      if(sql.startsWith("UPDATE jora_jobs SET")&&sql.includes("status=CASE")){const row=jobs.find(x=>x.id===p[0]&&x.locked_by===p[1]&&x.status==="RUNNING");if(!row)return {rows:[],rowCount:0};row.status=p[2]&&row.attempts<3?"QUEUED":"DEAD_LETTER";row.error=p[3];row.locked_by=null;return {rows:[row],rowCount:1};}
+      if(sql.startsWith("UPDATE jora_jobs SET")&&sql.includes("status=CASE")){const row=jobs.find(x=>x.id===p[0]&&x.locked_by===p[1]&&x.lease_token===p[5]&&x.status==="RUNNING");if(!row)return {rows:[],rowCount:0};row.status=p[2]&&row.attempts<3?"QUEUED":"DEAD_LETTER";row.error=p[3];row.locked_by=null;row.lease_token=null;return {rows:[row],rowCount:1};}
       if(sql.startsWith("UPDATE jora_jobs SET status=$3")){
         const row=jobs.find(x=>x.id===p[0]&&x.locked_by===p[1]);
         if(!row)return {rows:[],rowCount:0};
@@ -43,7 +43,7 @@ test("queue enqueues, claims and completes jobs",async()=>{
   const claimed=await q.claim({workerId:"node-a"});
   assert.equal(claimed.id,job.id);
   assert.equal(claimed.status,"RUNNING");
-  const done=await q.complete({id:job.id,workerId:"node-a",result:{ok:true}});
+  const done=await q.complete({id:job.id,workerId:"node-a",leaseToken:claimed.lease_token,result:{ok:true}});
   assert.equal(done.status,"SUCCEEDED");
   assert.deepEqual((await q.get(job.id)).result,{ok:true});
 });
@@ -65,11 +65,11 @@ test("queue trims namespace whitespace after validating it",()=>{const q=new Pos
 
 test("queue trims command whitespace before storing",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"  run build  "});assert.equal(j.command,"run build");});
 
-test("queue trims worker identifiers consistently",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});const claimed=await q.claim({workerId:"  worker-a  "});assert.equal(claimed.locked_by,"worker-a");const done=await q.complete({id:j.id,workerId:"worker-a",result:{ok:true}});assert.equal(done.status,"SUCCEEDED");});
+test("queue trims worker identifiers consistently",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});const claimed=await q.claim({workerId:"  worker-a  "});assert.equal(claimed.locked_by,"worker-a");const done=await q.complete({id:j.id,workerId:"worker-a",leaseToken:claimed.lease_token,result:{ok:true}});assert.equal(done.status,"SUCCEEDED");});
 
 test("queue initialization is shared across concurrent callers",async()=>{let creates=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")){creates++;await new Promise(r=>setTimeout(r,5));}return {rows:[],rowCount:0};}};const q=new PostgresTaskQueue({pool});await Promise.all([q.initialize(),q.initialize(),q.initialize()]);assert.equal(creates,1);});
 
-test("queue trims job ids for completion, failure and lookup",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});await q.claim({workerId:"w"});assert.equal((await q.get(" "+j.id+" ")).id,j.id);assert.equal((await q.complete({id:" "+j.id+" ",workerId:"w"})).status,"SUCCEEDED");});
+test("queue trims job ids for completion, failure and lookup",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});const claimed=await q.claim({workerId:"w"});assert.equal((await q.get(" "+j.id+" ")).id,j.id);assert.equal((await q.complete({id:" "+j.id+" ",workerId:"w",leaseToken:claimed.lease_token})).status,"SUCCEEDED");});
 
 test("queue does not close caller-owned pools by default",async()=>{let ended=0;const q=new PostgresTaskQueue({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}}});await q.close();assert.equal(ended,0);const owned=new PostgresTaskQueue({pool:{query:async()=>({rows:[]}),end:async()=>{ended++;}},ownsPool:true});await owned.close();assert.equal(ended,1);});
 
@@ -77,13 +77,13 @@ test("queue close is safe when pool has no end method",async()=>{const q=new Pos
 
 test("queue initialize can retry after a transient schema failure",async()=>{let calls=0;const pool={query:async(sql)=>{if(sql.includes("CREATE TABLE")&&calls++===0)throw new Error("temporary db error");return {rows:[]};}};const q=new PostgresTaskQueue({pool});await assert.rejects(()=>q.initialize(),/temporary db error/);await assert.doesNotReject(()=>q.initialize());assert.equal(q.initialized,true);});
 
-test("queue complete rejects expired or mismatched leases",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});await q.claim({workerId:"owner"});await assert.rejects(()=>q.complete({id:j.id,workerId:"other"}),/lease is not owned/);});
+test("queue complete rejects expired or mismatched leases",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});const claimed=await q.claim({workerId:"owner"});await assert.rejects(()=>q.complete({id:j.id,workerId:"other",leaseToken:claimed.lease_token}),/lease is not owned/);});
 
-test("queue fail rejects expired or mismatched leases",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});await q.claim({workerId:"owner"});await assert.rejects(()=>q.fail({id:j.id,workerId:"other",error:"boom"}),/lease is not owned/);});
+test("queue fail rejects expired or mismatched leases",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const j=await q.enqueue({command:"x"});const claimed=await q.claim({workerId:"owner"});await assert.rejects(()=>q.fail({id:j.id,workerId:"other",leaseToken:claimed.lease_token,error:"boom"}),/lease is not owned/);});
 
 test("queue rejects malformed availableAt values before insert",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});await assert.rejects(()=>q.enqueue({command:"run",availableAt:"not-a-date"}),/valid date/);});
 
 
-test("queue rejects non-JSON job payloads and completion results",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const circular={};circular.self=circular;await assert.rejects(()=>q.enqueue({command:"run",context:circular}),/context must be JSON serializable/);const j=await q.enqueue({command:"run"});await q.claim({workerId:"w"});await assert.rejects(()=>q.complete({id:j.id,workerId:"w",result:{big:1n}}),/result must be JSON serializable/);});
+test("queue rejects non-JSON job payloads and completion results",async()=>{const q=new PostgresTaskQueue({pool:fakePool()});const circular={};circular.self=circular;await assert.rejects(()=>q.enqueue({command:"run",context:circular}),/context must be JSON serializable/);const j=await q.enqueue({command:"run"});const claimed=await q.claim({workerId:"w"});await assert.rejects(()=>q.complete({id:j.id,workerId:"w",leaseToken:claimed.lease_token,result:{big:1n}}),/result must be JSON serializable/);});
 
 test("queue factory validates max connection pool size",async()=>{await assert.rejects(()=>createPostgresTaskQueue({connectionString:"postgres://unused",maxConnections:101}),/maxConnections must be an integer/);});
