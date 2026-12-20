@@ -173,7 +173,7 @@ export class ExecutionPlatformV2 {
         workerPool:true,
         approvals:true,
         pullRequests:Boolean(this.github?.createPullRequest),
-        deployment:{railway:Boolean(this.deploymentClients.railway),vercel:Boolean(this.deploymentClients.vercel)}
+        deployment:{vercel:Boolean(this.deploymentClients.vercel)}
       },
       workers:this.workerPool.status(),
       pendingApprovals:this.approvalGate.list().length,
