@@ -10,6 +10,7 @@ import {WebSearchProvider} from "./web-search-provider.js";
 import {withModelSelection} from "./multi-model-gateway.js";
 import {IntentUnderstandingEngine} from "./intent-understanding-engine.js";
 import {ConversationIntelligenceEngine} from "./conversation-intelligence-engine.js";
+import {waitUntil} from "@vercel/functions";
 
 function json(res,status,payload,headers={}) {
   const body=JSON.stringify(payload);
@@ -1289,10 +1290,25 @@ export class OperatorApi {
       this.backgroundExecutions.set(requestId,record);
       await Promise.resolve(this.executionStore?.append?.(executionId,{type:"EXECUTION_ACCEPTED",status:"RUNNING",phase:"QUEUED",message:"Jora task accepted",taskId:requestId,agentId:"jora-core"})).catch(()=>{});
 
-      // Do not run the autonomous engineering loop on the API event loop.
-      // Promise callbacks are asynchronous in scheduling terms, but CPU-heavy
-      // build/test/repair work still blocks Node's HTTP server. A dedicated
-      // child process keeps /health and polling responsive on mobile browsers.
+      // Vercel cannot reliably keep forked child processes alive after an HTTP response.
+      // waitUntil attaches async execution to the function lifecycle within its max duration.
+      if(process.env.VERCEL) {
+        const taskPromise=(async()=>{
+          try {
+            const result=await this.runtime.execute({command:normalizedCommand,constraints:body.constraints??{},context:{...(resolvedProjectContext??{}),apiRequestId:requestId,tenantId,provider:"jora",projectId:resolvedProjectContext?.projectId||null,projectState:requestUnderstanding?.projectState||resolvedProjectContext?.projectState||null,messages:Array.isArray(body.messages)?body.messages.slice(-24):[]}});
+            if(record.status!=="RUNNING") return;
+            record.status="COMPLETED"; record.result=result; record.updatedAt=Date.now();
+            if(record.executionId) await this.executionStore?.finish?.(record.executionId,"COMPLETED",result);
+          } catch(error) {
+            if(record.status!=="RUNNING") return;
+            record.status="FAILED"; record.error=String(error?.message||error).slice(0,1000); record.updatedAt=Date.now();
+            if(record.executionId) await this.executionStore?.finish?.(record.executionId,"FAILED",{status:"FAILED",error:record.error}).catch(()=>{});
+          }
+        })();
+        waitUntil(taskPromise);
+        return json(res,202,{requestId,accepted:true,status:"RUNNING",provider:"jora",model:"jora",projectId:resolvedProjectContext?.projectId||null,projectState:requestUnderstanding?.projectState||null,understanding:requestUnderstanding});
+      }
+      // Non-serverless runtimes retain isolated child-process execution.
       let child;
       try {
         child=fork(new URL("./jora-async-worker.js",import.meta.url),[],{
