@@ -2,7 +2,9 @@ import {randomUUID,createHash,randomBytes} from "node:crypto";
 import {AuthSecurityService} from "./auth-security-service.js";
 
 const required=(v,name)=>{if(typeof v!=="string"||!v.trim())throw new TypeError(name+" is required");return v.trim();};
-const json=v=>JSON.stringify(v);\nconst digest=v=>createHash("sha256").update(String(v)).digest("hex");\nconst opaque=()=>randomBytes(32).toString("base64url");
+const json=v=>JSON.stringify(v);
+const digest=v=>createHash("sha256").update(String(v)).digest("hex");
+const opaque=()=>randomBytes(32).toString("base64url");
 
 /** Neon-backed auth/session/token/audit persistence adapter. Pool must be pg-compatible. */
 export class PostgresAuthStore {
