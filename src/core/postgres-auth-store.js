@@ -1,8 +1,8 @@
-import {randomUUID} from "node:crypto";
+import {randomUUID,createHash,randomBytes} from "node:crypto";
 import {AuthSecurityService} from "./auth-security-service.js";
 
 const required=(v,name)=>{if(typeof v!=="string"||!v.trim())throw new TypeError(name+" is required");return v.trim();};
-const json=v=>JSON.stringify(v);
+const json=v=>JSON.stringify(v);\nconst digest=v=>createHash("sha256").update(String(v)).digest("hex");\nconst opaque=()=>randomBytes(32).toString("base64url");
 
 /** Neon-backed auth/session/token/audit persistence adapter. Pool must be pg-compatible. */
 export class PostgresAuthStore {
@@ -20,16 +20,16 @@ export class PostgresAuthStore {
   }
   async createSession(input={}) {
     await this.initialize();const {userId,tenantId="default",roles=[],permissions=[],metadata={}}=input;
-    required(userId,"userId");const access=AuthSecurityService.randomCredential?.()??randomUUID()+randomUUID(),refresh=randomUUID()+randomUUID(),id=randomUUID(),now=Date.now();
-    const session={id,userId:String(userId),tenantId:String(tenantId),roles,permissions,metadata,createdAt:now,expiresAt:now+30*60_000,refreshExpiresAt:now+30*24*60*60_000,revokedAt:null,version:1};
-    const hash=x=>AuthSecurityService.credentialDigest?.(x)??x;
+    required(userId,"userId");const access=opaque(),refresh=opaque(),id=randomUUID(),now=Date.now(),sessionTtlMs=input.sessionTtlMs??30*60_000,refreshTtlMs=input.refreshTtlMs??30*24*60*60_000;
+    const session={id,userId:String(userId),tenantId:String(tenantId),roles,permissions,metadata,createdAt:now,expiresAt:now+sessionTtlMs,refreshExpiresAt:now+refreshTtlMs,revokedAt:null,version:1};
+    const hash=digest;
     await this.pool.query("INSERT INTO jora_auth_sessions(namespace,session_id,user_id,tenant_id,roles,permissions,metadata,access_hash,refresh_hash,created_at,expires_at,refresh_expires_at) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9,$10,$11,$12)",[this.namespace,id,session.userId,session.tenantId,json(roles),json(permissions),json(metadata),hash(access),hash(refresh),now,session.expiresAt,session.refreshExpiresAt]);
     await this.audit("SESSION_CREATED",userId,{sessionId:id,tenantId:session.tenantId});
     return {accessToken:access,refreshToken:refresh,sessionId:id,expiresAt:session.expiresAt,refreshExpiresAt:session.refreshExpiresAt};
   }
   async authenticate(accessToken,sessionId) {
     await this.initialize();const r=await this.pool.query("SELECT * FROM jora_auth_sessions WHERE namespace=$1 AND session_id=$2 AND revoked_at IS NULL AND expires_at>$3",[this.namespace,required(sessionId,"sessionId"),Date.now()]);
-    const row=r.rows[0];if(!row||row.access_hash!==accessToken)return null;
+    const row=r.rows[0];if(!row||row.access_hash!==digest(accessToken))return null;
     return {id:row.user_id,tenantId:row.tenant_id,roles:row.roles,permissions:row.permissions,sessionId:row.session_id};
   }
   async revokeSession(sessionId,reason="user-request") {
@@ -42,12 +42,12 @@ export class PostgresAuthStore {
   }
   async issueApiToken({userId,tenantId="default",scopes=[],label="api-token",ttlMs=90*24*60*60_000}={}) {
     await this.initialize();required(userId,"userId");if(!Number.isSafeInteger(ttlMs)||ttlMs<=0||ttlMs>365*24*60*60_000)throw new RangeError("token ttl must be within 1..365 days");
-    const token=randomUUID()+randomUUID(),id=randomUUID(),now=Date.now(),hash=token;
+    const token=opaque(),id=randomUUID(),now=Date.now(),hash=digest(token);
     await this.pool.query("INSERT INTO jora_auth_api_tokens(namespace,token_id,user_id,tenant_id,token_hash,scopes,label,created_at,expires_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9)",[this.namespace,id,String(userId),String(tenantId),hash,json([...new Set(scopes)]),String(label),now,now+ttlMs]);
     await this.audit("API_TOKEN_ISSUED",userId,{tokenId:id,scopes});return {token,id,expiresAt:now+ttlMs,scopes};
   }
   async authenticateApiToken(token,scope=null) {
-    await this.initialize();const r=await this.pool.query("SELECT * FROM jora_auth_api_tokens WHERE namespace=$1 AND token_hash=$2 AND revoked_at IS NULL AND expires_at>$3",[this.namespace,String(token||""),Date.now()]);
+    await this.initialize();const r=await this.pool.query("SELECT * FROM jora_auth_api_tokens WHERE namespace=$1 AND token_hash=$2 AND revoked_at IS NULL AND expires_at>$3",[this.namespace,digest(token||""),Date.now()]);
     const row=r.rows[0];if(!row||scope&&!row.scopes.includes(scope)&&!row.scopes.includes("*"))return null;
     return {id:row.user_id,tenantId:row.tenant_id,scopes:row.scopes,tokenId:row.token_id};
   }
