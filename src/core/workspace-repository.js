@@ -43,7 +43,7 @@ export class WorkspaceRepository {
     try { await this.git.branch(); }
     catch {
       const init=await this.git.runner.run("git",["init"],{cwd:this.root});
-      if(!init.ok) throw new Error(init.stderr||"git init failed");
+      if(!init.ok) throw new Error("git init failed (code="+String(init.code)+", signal="+String(init.signal)+"): "+String(init.stderr||init.stdout||"no command output"));
       await this.git.runner.run("git",["config","user.name","Jora"],{cwd:this.root});
       await this.git.runner.run("git",["config","user.email","jora@local.invalid"],{cwd:this.root});
       // A clean status in a new repository does not mean HEAD exists yet.
