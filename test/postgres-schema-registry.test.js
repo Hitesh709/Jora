@@ -10,6 +10,7 @@ function fakePool(){
     if(sql.includes("SELECT version,migration_name,checksum FROM"))return {rows:[...versions]};
     if(sql.includes("SELECT version,migration_name,checksum,applied_at"))return {rows:[...versions]};
     if(sql.includes("INSERT INTO jora_schema_versions")){versions.push({version:p[1],migration_name:p[2],checksum:p[3]});return {rows:[],rowCount:1};}
+    if(sql.includes("DELETE FROM jora_schema_versions")){const i=versions.findIndex(x=>x.version===p[1]);if(i>=0)versions.splice(i,1);return {rows:[],rowCount:1};}
     if(sql.includes("pg_advisory_xact_lock")||sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
     throw new Error("unexpected SQL "+sql);
   }};
