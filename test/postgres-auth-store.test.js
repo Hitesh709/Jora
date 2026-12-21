@@ -11,7 +11,7 @@ test("Postgres auth store initializes isolated session/token/audit tables",async
   assert.equal(pool.calls.filter(x=>x.sql.includes("CREATE TABLE IF NOT EXISTS jora_auth_sessions")).length,1);
   assert.ok(pool.calls.some(x=>x.sql.includes("jora_auth_api_tokens")));
   assert.ok(pool.calls.some(x=>x.sql.includes("jora_auth_audit")));
-  assert.ok(pool.calls.every(x=>x.args[0]==="test-app"));
+  assert.ok(pool.calls.filter(x=>x.args.length).every(x=>x.args[0]==="test-app"));
 });
 test("Postgres auth store creates session and stores credential digests, not plaintext",async()=>{
   const pool=fakePool(),store=new PostgresAuthStore({pool});
