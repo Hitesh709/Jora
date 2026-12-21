@@ -51,7 +51,7 @@ export class PostgresExecutionStore {
   }
   async finish(id,status,result=null){
     if(typeof id!=="string"||!id.trim())throw new Error("execution id is required");
-    if(typeof status!=="string"||!["SUCCEEDED","FAILED","CANCELLED","PROMOTED","BLOCKED","DONE"].includes(status))throw new Error("invalid terminal execution status");
+    if(typeof status!=="string"||!["SUCCEEDED","COMPLETED","FAILED","TIMEOUT","CANCELLED","PROMOTED","BLOCKED","DONE"].includes(status))throw new Error("invalid terminal execution status");
     if(result!==null&&(!result||typeof result!=="object"||Array.isArray(result)))throw new Error("result must be an object or null");
     await this.initialize();
     const r=await this.pool.query(`UPDATE jora_executions SET status=$3,result=$4::jsonb,updated_at=NOW()
@@ -65,7 +65,7 @@ export class PostgresExecutionStore {
   }
   async list({limit=100,status}={}){
     if(!Number.isSafeInteger(limit)||limit<1||limit>500)throw new Error("limit must be an integer from 1 to 500");
-    if(status!==undefined&&!['RUNNING','SUCCEEDED','FAILED','CANCELLED','PROMOTED','BLOCKED','DONE'].includes(status))throw new Error("invalid execution status");
+    if(status!==undefined&&!['RUNNING','SUCCEEDED','COMPLETED','FAILED','TIMEOUT','CANCELLED','PROMOTED','BLOCKED','DONE'].includes(status))throw new Error("invalid execution status");
     await this.initialize(); const safe=limit;
     const params=[this.namespace]; let sql="SELECT * FROM jora_executions WHERE namespace=$1";
     if(status){params.push(status);sql+=" AND status=$2";} params.push(safe); sql+=" ORDER BY created_at DESC LIMIT $"+params.length;
