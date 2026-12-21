@@ -7,7 +7,7 @@ function fakePool(){
   return {versions,async query(sql,p=[]){
     if(sql.includes("CREATE TABLE"))return {rows:[],rowCount:0};
     if(sql.includes("COALESCE(MAX(version)"))return {rows:[{version:versions.length?Math.max(...versions.map(x=>x.version)):0}]};
-    if(sql.includes("SELECT version,migration_name,checksum FROM"))return {rows:[...versions]};
+    if(sql.includes("SELECT version,migration_name,checksum FROM"))return {rows:sql.includes("ORDER BY version DESC")?[...versions].sort((a,b)=>b.version-a.version):[...versions].sort((a,b)=>a.version-b.version)};
     if(sql.includes("SELECT version,migration_name,checksum,applied_at"))return {rows:[...versions]};
     if(sql.includes("INSERT INTO jora_schema_versions")){versions.push({version:p[1],migration_name:p[2],checksum:p[3]});return {rows:[],rowCount:1};}
     if(sql.includes("DELETE FROM jora_schema_versions")){const i=versions.findIndex(x=>x.version===p[1]);if(i>=0)versions.splice(i,1);return {rows:[],rowCount:1};}
