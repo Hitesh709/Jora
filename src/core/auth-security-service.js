@@ -18,7 +18,7 @@ export class AuthSecurityService {
   createSession({userId,tenantId="default",roles=[],permissions=[],metadata={}}={}) {
     if(!userId) throw new TypeError("userId is required");
     const access=opaque(),refresh=opaque(),now=this.clock();
-    const session={id:opaque(),userId:String(userId),tenantId:String(tenantId),roles:[...roles],permissions:[...permissions],metadata,createdAt:now,expiresAt:now+this.sessionTtlMs,revokedAt:null,refreshExpiresAt:now+this.refreshTtlMs,refreshHash:digest(refresh),version:1};
+    const session={id:opaque(),userId:String(userId),tenantId:String(tenantId),roles:[...roles],permissions:[...permissions],metadata,createdAt:now,expiresAt:now+this.sessionTtlMs,revokedAt:null,refreshExpiresAt:now+this.refreshTtlMs,refreshHash:digest(refresh),accessHash:digest(access),version:1};
     this.sessions.set(session.id,session); this.refreshTokens.set(digest(refresh),session.id);
     this._event("SESSION_CREATED",userId,{sessionId:session.id,tenantId:session.tenantId});
     return {accessToken:access,sessionId:session.id,refreshToken:refresh,expiresAt:session.expiresAt,refreshExpiresAt:session.refreshExpiresAt};
@@ -35,7 +35,6 @@ export class AuthSecurityService {
       if(session){this.revokeSession(session.id,"refresh-reuse-or-expired");}
       this._event("REFRESH_REJECTED",id||"unknown"); return null;
     }
-    this.refreshTokens.delete(hash);
     const nextRefresh=opaque(),nextAccess=opaque(),now=this.clock();
     session.refreshHash=digest(nextRefresh); session.expiresAt=now+this.sessionTtlMs; session.version++;
     session.accessHash=digest(nextAccess); this.refreshTokens.set(session.refreshHash,session.id);
