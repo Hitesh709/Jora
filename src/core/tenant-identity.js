@@ -57,3 +57,27 @@ export function assertTenantQuota({used,requested=1,limit}={}){
   if(used+requested>limit)throw new Error("tenant resource quota exceeded");
   return {used,requested,limit,remaining:limit-used-requested};
 }
+
+/**
+ * Express-compatible tenant guard. resolvePrincipal must read verified auth/session
+ * state; never trust tenantId/userId from request body or query parameters.
+ */
+export function createTenantAuthorizationMiddleware({store,resolvePrincipal,resolveResource=null}={}){
+  if(!store||typeof store.authorize!=="function")throw new Error("tenant store authorize() is required");
+  if(typeof resolvePrincipal!=="function")throw new Error("resolvePrincipal must be a function");
+  if(resolveResource!==null&&typeof resolveResource!=="function")throw new Error("resolveResource must be a function");
+  return async function tenantAuthorizationMiddleware(req,res,next){
+    try{
+      const principal=await resolvePrincipal(req);
+      if(!principal||typeof principal.userId!=="string"||typeof principal.tenantId!=="string")
+        throw new Error("verified principal is required");
+      const context=await store.authorize(principal);
+      if(resolveResource){
+        const resource=await resolveResource(req);
+        if(resource)assertTenantScope(context,resource);
+      }
+      req.tenantContext=context;
+      return next();
+    }catch(error){return next(error);}
+  };
+}
