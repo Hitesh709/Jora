@@ -40,12 +40,13 @@ export class PostgresTaskQueue {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         finished_at TIMESTAMPTZ,
         max_attempts INTEGER NOT NULL DEFAULT 3,
-        backoff_ms INTEGER NOT NULL DEFAULT 1000
+        backoff_ms INTEGER NOT NULL DEFAULT 1000,
+        idempotency_key TEXT
       )
     `);
     await this.pool.query(`ALTER TABLE jora_jobs ADD COLUMN IF NOT EXISTS max_attempts INTEGER NOT NULL DEFAULT 3`);
     await this.pool.query(`ALTER TABLE jora_jobs ADD COLUMN IF NOT EXISTS backoff_ms INTEGER NOT NULL DEFAULT 1000`);
-    await this.pool.query(`ALTER TABLE jora_jobs ADD COLUMN IF NOT EXISTS lease_token TEXT`);
+    await this.pool.query(`ALTER TABLE jora_jobs ADD COLUMN IF NOT EXISTS lease_token TEXT`);\n    await this.pool.query(`ALTER TABLE jora_jobs ADD COLUMN IF NOT EXISTS idempotency_key TEXT`);\n    await this.pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS jora_jobs_namespace_idempotency_idx ON jora_jobs(namespace,idempotency_key) WHERE idempotency_key IS NOT NULL`);
     await this.pool.query(`
       CREATE INDEX IF NOT EXISTS jora_jobs_claim_idx
       ON jora_jobs(namespace,status,available_at,created_at)
@@ -55,13 +56,13 @@ export class PostgresTaskQueue {
     try { await this.initializing; } finally { this.initializing=null; }
   }
 
-  async enqueue({command,constraints={},context={},availableAt=null,maxAttempts=3,backoffMs=1000}={}) {
+  async enqueue({command,constraints={},context={},availableAt=null,maxAttempts=3,backoffMs=1000,idempotencyKey=null}={}) {
     if(typeof command!=="string"||!command.trim())throw new Error("command must be a non-empty string");
     if(availableAt!==null&&typeof availableAt!=="string"&&!(availableAt instanceof Date))throw new Error("availableAt must be a date string or Date");
     if(!constraints||typeof constraints!=="object"||Array.isArray(constraints)||!context||typeof context!=="object"||Array.isArray(context))throw new Error("constraints and context must be objects");
     if(!Number.isSafeInteger(maxAttempts)||maxAttempts<1||maxAttempts>100)throw new Error("maxAttempts must be an integer from 1 to 100");
     if(!Number.isSafeInteger(backoffMs)||backoffMs<0||backoffMs>86400000)throw new Error("backoffMs must be an integer from 0 to 86400000");
-    if(availableAt!==null&&Number.isNaN(Date.parse(availableAt)))throw new Error("availableAt must be a valid date");
+    if(availableAt!==null&&Number.isNaN(Date.parse(availableAt)))throw new Error("availableAt must be a valid date");\n    if(idempotencyKey!==null&&(typeof idempotencyKey!=="string"||!idempotencyKey.trim()||idempotencyKey.trim().length>200))throw new Error("idempotencyKey must be a non-empty string of at most 200 characters");
     await this.initialize();
     const id="job_"+randomUUID();
     const result=await this.pool.query(
