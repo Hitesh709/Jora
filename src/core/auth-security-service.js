@@ -14,7 +14,7 @@ export class AuthSecurityService {
     this.sessions=new Map(); this.refreshTokens=new Map(); this.apiTokens=new Map(); this.loginBuckets=new Map(); this.audit=[];
   }
   _event(type,subject,details={}) { this.audit.push({id:opaque(),type,subject:String(subject||"unknown"),at:this.clock(),details}); }
-  _live(record){return record&&record.expiresAt>this.clock()&&!record.revokedAt;}
+  _live(record){return record&&record.expiresAt>this.clock()&&record.revokedAt==null;}
   createSession({userId,tenantId="default",roles=[],permissions=[],metadata={}}={}) {
     if(!userId) throw new TypeError("userId is required");
     const access=opaque(),refresh=opaque(),now=this.clock();
@@ -58,7 +58,7 @@ export class AuthSecurityService {
     if(requiredScope&&!record.scopes.includes(requiredScope)&&!record.scopes.includes("*"))return null;
     return {id:record.userId,tenantId:record.tenantId,scopes:[...record.scopes],tokenId:record.id};
   }
-  revokeApiToken(tokenId,userId) {for(const r of this.apiTokens.values())if(r.id===String(tokenId)&&r.userId===String(userId)&&!r.revokedAt){r.revokedAt=this.clock();this._event("API_TOKEN_REVOKED",userId,{tokenId:r.id});return true;}return false;}
+  revokeApiToken(tokenId,userId) {for(const r of this.apiTokens.values())if(r.id===String(tokenId)&&r.userId===String(userId)&&r.revokedAt==null){r.revokedAt=this.clock();this._event("API_TOKEN_REVOKED",userId,{tokenId:r.id});return true;}return false;}
   checkLoginRateLimit(key) {
     const k=digest(key),now=this.clock(),bucket=this.loginBuckets.get(k);
     if(!bucket||now-bucket.startedAt>=this.loginWindowMs){this.loginBuckets.set(k,{startedAt:now,count:0});return {allowed:true,remaining:this.maxLoginAttempts};}
