@@ -32,6 +32,22 @@ export class PostgresAuthStore {
     const row=r.rows[0];if(!row||row.access_hash!==digest(accessToken))return null;
     return {id:row.user_id,tenantId:row.tenant_id,roles:row.roles,permissions:row.permissions,sessionId:row.session_id};
   }
+  async rotateRefresh(refreshToken) {
+    await this.initialize();const client=this.pool.connect?await this.pool.connect():this.pool;const release=client!==this.pool&&client.release;
+    try {
+      await client.query("BEGIN");
+      const found=await client.query("SELECT * FROM jora_auth_sessions WHERE namespace=$1 AND refresh_hash=$2 FOR UPDATE",[this.namespace,digest(refreshToken||"")]);
+      const row=found.rows[0],now=Date.now();
+      if(!row||row.revoked_at||row.refresh_expires_at<=now||row.expires_at<=now){
+        if(row)await client.query("UPDATE jora_auth_sessions SET revoked_at=$3 WHERE namespace=$1 AND session_id=$2",[this.namespace,row.session_id,now]);
+        await client.query("COMMIT");if(row)await this.audit("REFRESH_REJECTED",row.user_id,{sessionId:row.session_id});return null;
+      }
+      const access=opaque(),refresh=opaque(),expiresAt=now+30*60_000;
+      await client.query("UPDATE jora_auth_sessions SET access_hash=$3,refresh_hash=$4,expires_at=$5,version=version+1 WHERE namespace=$1 AND session_id=$2",[this.namespace,row.session_id,digest(access),digest(refresh),expiresAt]);
+      await client.query("COMMIT");await this.audit("SESSION_REFRESHED",row.user_id,{sessionId:row.session_id});
+      return {accessToken:access,refreshToken:refresh,sessionId:row.session_id,expiresAt,refreshExpiresAt:Number(row.refresh_expires_at)};
+    }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{if(release)client.release();}
+  }
   async revokeSession(sessionId,reason="user-request") {
     await this.initialize();const r=await this.pool.query("UPDATE jora_auth_sessions SET revoked_at=$3 WHERE namespace=$1 AND session_id=$2 AND revoked_at IS NULL RETURNING user_id",[this.namespace,required(sessionId,"sessionId"),Date.now()]);
     if(!r.rows.length)return false;await this.audit("SESSION_REVOKED",r.rows[0].user_id,{sessionId,reason});return true;
