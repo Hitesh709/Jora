@@ -1,3 +1,4 @@
+import {randomUUID} from "node:crypto";
 import {createIdentityContext,assertTenantScope,assertUserOwnership,tenantStorageNamespace,assertTenantQuota} from "./tenant-identity.js";
 
 const json=(v,label)=>{const s=JSON.stringify(v);if(s===undefined)throw new Error(label+" must be JSON serializable");return s;};
@@ -26,4 +27,4 @@ export class PostgresTenantStore{
   namespaceFor(context,type,idValue){return tenantStorageNamespace(context,type,idValue);}
   checkQuota(args){return assertTenantQuota(args);}
 }
-function cryptoId(){return "audit_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,12);}
+function cryptoId(){return "audit_"+randomUUID();}
