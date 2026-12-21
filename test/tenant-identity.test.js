@@ -36,3 +36,18 @@ test("tenant quota validates bounds and blocks over-limit requests",()=>{
   assert.throws(()=>assertTenantQuota({used:7,requested:2,limit:8}),/tenant resource quota exceeded/);
   assert.throws(()=>assertTenantQuota({used:-1,requested:1,limit:8}),/used must be/);
 });
+
+test("tenant middleware obtains verified principal and blocks resource tenant mismatch",async()=>{
+  const {createTenantAuthorizationMiddleware}=await import("../src/core/tenant-identity.js");
+  let nextError=null;const req={};const next=e=>{nextError=e??null;};
+  const store={authorize:async p=>createIdentityContext(p)};
+  const guard=createTenantAuthorizationMiddleware({store,resolvePrincipal:async()=>({userId:"u1",tenantId:"t1"}),resolveResource:async()=>({tenantId:"t2"})});
+  await guard(req,{},next);
+  assert.match(nextError.message,/cross-tenant access denied/);
+  assert.equal(req.tenantContext,undefined);
+});
+test("tenant middleware refuses unverified or incomplete principal",async()=>{
+  const {createTenantAuthorizationMiddleware}=await import("../src/core/tenant-identity.js");
+  let error;const guard=createTenantAuthorizationMiddleware({store:{authorize:async()=>{}},resolvePrincipal:async()=>({userId:"u1"})});
+  await guard({}, {}, e=>{error=e;});assert.match(error.message,/verified principal/);
+});
